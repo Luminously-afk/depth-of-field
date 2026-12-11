@@ -41,6 +41,7 @@ import {
 
 import PhotographyGraphic, { SUBJECTS } from "./PhotographyGraphic";
 import MonitorView from "./MonitorView";
+import ComparisonPanel from "./ComparisonPanel";
 import {
   SCENES,
   SHUTTER_SPEEDS,
@@ -1304,6 +1305,32 @@ function App() {
         </Box>
       </Box>
       </Flex>
+      <ComparisonPanel
+        system={system}
+        sensorName={sensorName}
+        labels={{
+          title: "Camera Configuration Comparison",
+          description: "Compare depth of field and field of view across two setups.",
+          configurationA: "Configuration A",
+          configurationB: "Configuration B",
+          reset: "Reset",
+          swap: "Swap configurations",
+          sensor: t.sensor,
+          customSensor: sensorName("Custom"),
+          width: t.width,
+          height: t.height,
+          focalLength: t.focalLength,
+          aperture: t.aperture,
+          distance: t.distance,
+          coc: "Circle of Confusion",
+          hyperfocal: t.hyperfocal,
+          near: t.near,
+          far: t.far,
+          total: t.total,
+          fieldOfView: "Vertical Field of View",
+          differences: "Differences",
+        }}
+      />
     </>
   );
 }

@@ -59,7 +59,7 @@ async function startVite(port: number) {
   throw new Error(`Vite server did not start:\n${output}`);
 }
 
-test("sensor select has enough visible width on narrow mobile screens", async () => {
+test("mobile controls and comparison configurations remain usable and independent", async () => {
   const port = await getOpenPort();
   const { server, appUrl } = await startVite(port);
 
@@ -93,6 +93,21 @@ test("sensor select has enough visible width on narrow mobile screens", async ()
     const distanceSlider = page.getByRole("slider", { name: "distance to subject" });
     const distance = Number(await distanceSlider.getAttribute("aria-valuenow"));
     assert.ok(distance > 400 / 25.4, "focus distance remains beyond focal length");
+
+    await page.getByRole("button", { name: /Camera Configuration Comparison/ }).click();
+    const focalA = page.getByRole("slider", { name: "Configuration A Focal Length" });
+    const focalB = page.getByRole("slider", { name: "Configuration B Focal Length" });
+    await focalA.press("End");
+    assert.equal(await focalA.getAttribute("aria-valuenow"), "400");
+    assert.equal(await focalB.getAttribute("aria-valuenow"), "35");
+
+    await page.getByRole("button", { name: "Swap configurations" }).click();
+    assert.equal(await focalA.getAttribute("aria-valuenow"), "35");
+    assert.equal(await focalB.getAttribute("aria-valuenow"), "400");
+
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    assert.equal(await focalA.getAttribute("aria-valuenow"), "50");
+    assert.equal(await focalB.getAttribute("aria-valuenow"), "35");
 
     await browser.close();
 

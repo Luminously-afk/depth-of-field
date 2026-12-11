@@ -77,6 +77,23 @@ export type OpticsResult =
     }
   | { valid: false; error: string };
 
+export type OpticalConfiguration = {
+  sensor: SensorPreset | "Custom";
+  customSensorWidthMm: number;
+  customSensorHeightMm: number;
+  focalLengthMm: number;
+  aperture: number;
+  subjectDistanceInches: number;
+};
+
+export type ConfigurationOpticsResult =
+  | (Extract<OpticsResult, { valid: true }> & {
+      valid: true;
+      sensorMetrics: SensorMetrics;
+      subjectDistanceMm: number;
+    })
+  | { valid: false; error: string };
+
 const INPUT_RANGES = {
   focalLengthMm: [0.01, 100_000],
   aperture: [0.1, 1_000],
@@ -136,4 +153,34 @@ export function calculateOptics(input: OpticsInput): OpticsResult {
     verticalFieldOfViewDeg,
     diffractionLimitFStop,
   };
+}
+
+/** Calculate one complete user configuration without changing or sharing its input state. */
+export function calculateConfigurationOptics(
+  configuration: OpticalConfiguration
+): ConfigurationOpticsResult {
+  const sensorResult = configuration.sensor === "Custom"
+    ? customSensorMetrics(
+        configuration.customSensorWidthMm,
+        configuration.customSensorHeightMm
+      )
+    : {
+        valid: true as const,
+        metrics: CIRCLE_OF_CONFUSION_PRESETS[configuration.sensor],
+      };
+
+  if (!sensorResult.valid) return sensorResult;
+
+  const subjectDistanceMm = configuration.subjectDistanceInches * 25.4;
+  const opticalResult = calculateOptics({
+    focalLengthMm: configuration.focalLengthMm,
+    aperture: configuration.aperture,
+    subjectDistanceMm,
+    cocMm: sensorResult.metrics.cocMm,
+    sensorHeightMm: sensorResult.metrics.sensorHeightMm,
+  });
+
+  return opticalResult.valid
+    ? { ...opticalResult, valid: true, sensorMetrics: sensorResult.metrics, subjectDistanceMm }
+    : opticalResult;
 }

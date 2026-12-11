@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  calculateConfigurationOptics,
   calculateOptics,
   customSensorMetrics,
+  type OpticalConfiguration,
   type OpticsInput,
 } from "./optics";
 
@@ -109,4 +111,50 @@ test("derives custom sensor metrics and rejects invalid dimensions", () => {
   for (const [width, height] of [[0, 24], [-1, 24], [36, 0], [36, -1], [Infinity, 24], [1e20, 24]]) {
     assert.equal(customSensorMetrics(width, height).valid, false);
   }
+});
+
+test("configuration calculations stay independent across optical setups", () => {
+  const configA: OpticalConfiguration = {
+    sensor: "35mm (full frame)",
+    customSensorWidthMm: 36,
+    customSensorHeightMm: 24,
+    focalLengthMm: 50,
+    aperture: 2.8,
+    subjectDistanceInches: 72,
+  };
+  const configB: OpticalConfiguration = {
+    ...configA,
+    sensor: "APS-C",
+    focalLengthMm: 35,
+    aperture: 4,
+    subjectDistanceInches: 120,
+  };
+
+  const resultA = calculateConfigurationOptics(configA);
+  const resultB = calculateConfigurationOptics(configB);
+  const repeatedA = calculateConfigurationOptics(configA);
+
+  assert.equal(resultA.valid, true);
+  assert.equal(resultB.valid, true);
+  assert.deepEqual(repeatedA, resultA);
+  if (resultA.valid && resultB.valid) {
+    assert.notEqual(resultA.sensorMetrics.cocMm, resultB.sensorMetrics.cocMm);
+    assert.notEqual(resultA.hyperfocalDistanceMm, resultB.hyperfocalDistanceMm);
+    assert.notEqual(resultA.nearLimitMm, resultB.nearLimitMm);
+    assert.notEqual(resultA.verticalFieldOfViewDeg, resultB.verticalFieldOfViewDeg);
+  }
+  assert.equal(configA.sensor, "35mm (full frame)");
+  assert.equal(configA.focalLengthMm, 50);
+});
+
+test("configuration calculation reports invalid custom sensor input", () => {
+  const result = calculateConfigurationOptics({
+    sensor: "Custom",
+    customSensorWidthMm: 0,
+    customSensorHeightMm: 24,
+    focalLengthMm: 50,
+    aperture: 2.8,
+    subjectDistanceInches: 72,
+  });
+  assert.equal(result.valid, false);
 });
