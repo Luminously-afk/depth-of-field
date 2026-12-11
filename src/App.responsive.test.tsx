@@ -247,6 +247,45 @@ test("saved configurations persist and support save, load, overwrite, presets, a
   }
 });
 
+test("camera scene presets apply exposure and optics once while preserving gear and manual edits", async () => {
+  const { server, appUrl } = await startVite(await getOpenPort());
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "en-US" });
+    await page.goto(appUrl, { waitUntil: "networkidle" });
+    const preset = page.getByRole("combobox", { name: "Camera scene preset", exact: true });
+    await preset.selectOption("portrait");
+    const focal = page.getByRole("slider", { name: "focal length", exact: true });
+    const aperture = page.getByRole("slider", { name: "aperture", exact: true });
+    assert.equal(await focal.getAttribute("aria-valuenow"), "85");
+    assert.equal(await aperture.getAttribute("aria-valuenow"), "2");
+    const status = page.getByRole("status").filter({ hasText: "Applied" });
+    assert.match(await status.innerText(), /Applied Portrait.*ISO/);
+    const firstExposure = await status.innerText();
+    await aperture.press("End");
+    assert.equal(await aperture.getAttribute("aria-valuenow"), "22");
+    await page.getByRole("slider", { name: "Light intensity", exact: true }).press("Home");
+    assert.equal(await aperture.getAttribute("aria-valuenow"), "22", "preset does not override manual edits");
+    await page.getByRole("button", { name: "Reapply", exact: true }).click();
+    assert.equal(await aperture.getAttribute("aria-valuenow"), "2");
+    assert.notEqual(await status.innerText(), firstExposure);
+    await page.getByRole("combobox", { name: "Camera", exact: true }).selectOption("pana-s1ii");
+    const lens = page.getByRole("combobox", { name: "Lens", exact: true });
+    const lensId = (await lens.locator('option[value]:not([value=""])').first().getAttribute("value"))!;
+    await lens.selectOption(lensId);
+    await preset.selectOption("sports");
+    assert.equal(await lens.inputValue(), lensId);
+    assert.equal(await page.getByRole("combobox", { name: "Camera", exact: true }).inputValue(), "pana-s1ii");
+    assert.match(await status.innerText(), /Applied Sports/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  } finally {
+    await browser?.close().catch(() => undefined);
+    server.kill();
+    await once(server, "exit").catch(() => undefined);
+  }
+});
+
 test("live 3D views share camera state, preserve optics, and keep editor navigation independent", async () => {
   const { server, appUrl } = await startVite(await getOpenPort());
   let browser: Browser | undefined;

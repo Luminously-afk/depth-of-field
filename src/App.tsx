@@ -41,6 +41,7 @@ import {
 
 import PhotographyGraphic, { SUBJECTS } from "./PhotographyGraphic";
 import MonitorView from "./MonitorView";
+import { CAMERA_SCENE_PRESETS, resolveScenePreset } from "./cameraScenePresets";
 import PhotographySceneProvider from "./PhotographySceneProvider";
 import SceneViewport, { CameraRotationSlider } from "./SceneViewport";
 import { sensorAspect } from "./sceneModel";
@@ -374,6 +375,8 @@ function App() {
   const sceneEV = scene.ev + lightBoost - filterStops;
   const [profileId, setProfileId] = useState("standard");
   const [lutPreview, setLutPreview] = useState(false);
+  const [scenePresetId, setScenePresetId] = useState("");
+  const [scenePresetNotice, setScenePresetNotice] = useState("");
   const logProfiles = logProfilesFor(camera);
   const logProfile = logProfiles.find((p) => p.id === profileId);
   const isLog = !!logProfile;
@@ -430,6 +433,22 @@ function App() {
     const sc = SCENES.find((x) => x.id === id);
     if (sc) setLightK(sc.kelvin);
     setLightBoost(0);
+  };
+  const applyScenePreset = (id: string) => {
+    const preset = CAMERA_SCENE_PRESETS.find(item => item.id === id);
+    if (!preset || !sensorInputValid) return;
+    const settings = resolveScenePreset(preset, { cropFactor, sceneEV, minIso, lens });
+    if (!settings) return;
+    setScenePresetId(id);
+    setFocalLengthInMillimeters(settings.focalLengthMm);
+    setAperture(settings.aperture);
+    setDistanceToSubjectInInches(settings.distanceInches);
+    setShootMode("photo");
+    setExpMode("M");
+    setShutterM(settings.shutter);
+    setIso(settings.iso);
+    setWbMode("auto");
+    setScenePresetNotice(`Applied ${preset.name}: ${settings.focalLengthMm.toFixed(1)} mm, f/${settings.aperture}, ${formatShutter(settings.shutter)} s, ISO ${settings.iso}. ${settings.notices.join(" ")}`);
   };
 
   // ── Theme-aware colors 
@@ -1188,6 +1207,21 @@ function App() {
         />
 
         {/* Light & exposure controls */}
+        <Box mt={4} bg={cardBg} border="1px" borderColor={borderColor} rounded="lg" p={3}>
+          <Text as="label" htmlFor="camera-scene-preset" fontSize="sm" fontWeight="semibold">Camera scene preset</Text>
+          <Flex gap={2} mt={2}>
+            <Select id="camera-scene-preset" size="sm" minW={0} value={scenePresetId}
+              isDisabled={!sensorInputValid} onChange={event => applyScenePreset(event.target.value)}
+              bg={nativeSelectStyles.bg} color={nativeSelectStyles.color} borderColor={nativeSelectStyles.borderColor} sx={nativeSelectStyles.sx}>
+              <option value="" disabled>Choose a preset</option>
+              {CAMERA_SCENE_PRESETS.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+            </Select>
+            <Button size="sm" flexShrink={0} isDisabled={!scenePresetId || !sensorInputValid} onClick={() => applyScenePreset(scenePresetId)}>Reapply</Button>
+          </Flex>
+          <Text fontSize="xs" mt={2} color={mutedText}>{CAMERA_SCENE_PRESETS.find(preset => preset.id === scenePresetId)?.description ?? "Choose a starting point for your photograph."}</Text>
+          <Text fontSize="xs" mt={1} color={mutedText}>Sets photo mode, focal length, aperture, focus distance, shutter, ISO and auto white balance once. Adjust freely, or reapply after changing light. Keeps your gear, filters and camera viewpoint.</Text>
+          {scenePresetNotice && <Text role="status" fontSize="xs" mt={2}>{scenePresetNotice}</Text>}
+        </Box>
         <Box mt={4} bg={cardBg} border="1px" borderColor={borderColor} rounded="lg" p={3}>
           <Text fontSize="xs" fontWeight="semibold" color={mutedText} textTransform="uppercase" letterSpacing="wider" mb={2}>
             {t.light}
