@@ -227,7 +227,7 @@ export default function PhotographyGraphic({
       onMouseUp={onMouseUp}
       onMouseMove={onMouseMove}
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={`-43.5 0 ${farDistanceInInches} ${height + 12}`}
+      viewBox={`-43.5 0 ${farDistanceInInches + 43.5} ${height + 12}`}
       style={{ width: "100%", height: "auto", color: textColor }}
     >
       <defs>

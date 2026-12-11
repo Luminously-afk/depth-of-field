@@ -100,12 +100,12 @@ where `f` is focal length, `N` is the f-number (aperture), and `CoC` is the circ
 Given the hyperfocal distance `H`, the subject distance `s`, and focal length `f`, the near and far sharp limits are:
 
 ```
-near = (H × s) / (H + (s − f))
-far  = (H × s) / (H − (s − f))
+near = (H × s) / (H + s − 2f)
+far  = (H × s) / (H − s), for s < H
 ```
 
 - **Total DoF** = `far − near`.
-- When the far limit exceeds the scene range (or goes non-positive because the denominator crosses zero), it is treated as **infinity (∞)** — this happens once the subject is at or beyond the hyperfocal distance.
+- When the subject is at or beyond the hyperfocal distance (`s ≥ H`), the far limit is **infinity (∞)**. The diagram clips displayed distances to its scene range.
 - Values are clamped to the diagram's range so the visualization stays sane.
 
 The **Set Hyperfocal** button focuses the subject exactly at `H`, the setting that maximizes depth of field for the current lens and aperture.

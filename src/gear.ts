@@ -1,11 +1,12 @@
-// Camera + lens database. Sensor keys must match CIRCLES_OF_CONFUSION in App.tsx.
+// Camera + lens database. Sensor keys share the optical preset type.
+import type { SensorPreset } from "./optics";
 
 export type Camera = {
   id: string;
   brand: "Panasonic" | "Sony" | "Canon" | "Nikon" | "DJI" | "Insta360";
   fixedLens?: boolean; // lens built in (drones, action & 360 cams)
   model: string;
-  sensor: string;
+  sensor: SensorPreset;
   mounts: string[]; // lens mounts that fit, in display order
 };
 
@@ -17,7 +18,7 @@ export type Lens = {
   maxFocal: number;
   apertureWide: number; // max aperture at minFocal
   apertureTele: number; // max aperture at maxFocal
-  sensor?: string; // overrides the camera sensor (multi-camera drones)
+  sensor?: SensorPreset; // overrides the camera sensor (multi-camera drones)
   fixedAperture?: boolean; // aperture cannot be changed
 };
 
@@ -263,7 +264,7 @@ export const LENSES_BY_MOUNT: Record<string, Lens[]> = Object.fromEntries(
 const CROP: Record<string, number> = {
   [S1IN]: 2.7, [S11]: 3.0, [S13]: 3.6, [S15]: 4.0, [S12]: 5.4, [MFT]: 2.0,
 };
-type FixedRow = [string, string, number, number, string, boolean];
+type FixedRow = [string, string, number, number, SensorPreset, boolean];
 const FIXED: Record<string, FixedRow[]> = {
   "dji-pocket3": [["DJI", "20mm eq. f/2.0", 20, 2.0, S1IN, true]],
   "dji-action5": [["DJI", "155° (~12mm eq.) f/2.8", 12, 2.8, S13, true]],

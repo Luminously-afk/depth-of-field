@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Slider,
   SliderTrack,
@@ -31,6 +31,13 @@ import { toImperial, toMetric } from "./utils/units";
 import { buildNativeSelectStyles } from "./selectStyles";
 import { BRANDS, CAMERAS, lensesForCamera, maxApertureAt, logProfilesFor } from "./gear";
 import { DICT, LANGUAGES, fill, loadLang, saveLang, type Lang } from "./i18n";
+import {
+  calculateOptics,
+  CIRCLE_OF_CONFUSION_PRESETS,
+  customSensorMetrics,
+  type SensorMetrics,
+  type SensorPreset,
+} from "./optics";
 
 import PhotographyGraphic, { SUBJECTS } from "./PhotographyGraphic";
 import MonitorView from "./MonitorView";
@@ -61,67 +68,12 @@ import {
 import Telephoto from "./assets/100-400.png";
 import Fisheye from "./assets/fishey.png";
 
-const CIRCLES_OF_CONFUSION: Record<
-  string,
-  {
-    coc: number;
-    sensorHeight: number;
-    cropFactor: number;
-  }
-> = {
-  Webcam: {
-    coc: 0.002,
-    sensorHeight: 3.6,
-    cropFactor: 9.6 
-  },
-  Smartphone: {
-    coc: 0.002,
-    sensorHeight: 7.3,
-    cropFactor: 6.1
-  },
-  "35mm (full frame)": {
-    coc: 0.029,
-    sensorHeight: 24,
-    cropFactor: 1.0
-  },
-  "APS-C": {
-    coc: 0.019,
-    sensorHeight: 15.6,
-    cropFactor: 1.52
-  },
-  "APS-C (Canon)": {
-    coc: 0.018,
-    sensorHeight: 14.9,
-    cropFactor: 1.6
-  },
-  "1-inch": { coc: 0.011, sensorHeight: 8.8, cropFactor: 2.7 },
-  "1/1.1-inch": { coc: 0.0097, sensorHeight: 10.2, cropFactor: 3.0 },
-  "1/1.3-inch": { coc: 0.008, sensorHeight: 7.2, cropFactor: 3.6 },
-  "1/1.5-inch": { coc: 0.0073, sensorHeight: 6.4, cropFactor: 4.0 },
-  "1/2-inch": { coc: 0.0054, sensorHeight: 4.8, cropFactor: 5.4 },
-  "Micro Four Thirds": {
-    coc: 0.015,
-    sensorHeight: 13,
-    cropFactor: 2.0
-  },
-  "6x6 (Medium Format)": {
-    coc: 0.02,
-    sensorHeight: 60,
-    cropFactor: 0.55
-  },
-  "6x7 (Medium Format)": {
-    coc: 0.025,
-    sensorHeight: 70,
-    cropFactor: 0.47
-  },
-};
-
 const COMMON_SETUPS: {
   name: string;
   focalLength: number;
   aperture: number;
   idealDistance: number;
-  sensor: string;
+  sensor: SensorPreset;
 }[] = [
   {
     name: "Webcam",
@@ -201,17 +153,19 @@ function App() {
   const [aperture, setAperture] = useState(1.8);
   const [subject, setSubject] = useState("Human");
   const [system, setSystem] = useState<(typeof SYSTEMS)[number]>("Metric");
-  const [sensor, setSensor] = useState("35mm (full frame)");
+  const [sensor, setSensor] = useState<SensorPreset | "Custom">("35mm (full frame)");
   const [customSensorWidth, setCustomSensorWidth] = useState(36);
-const [customSensorHeight, setCustomSensorHeight] = useState(24);
+  const [customSensorHeight, setCustomSensorHeight] = useState(24);
 
   const { colorMode, toggleColorMode } = useColorMode();
   const [lang, setLangState] = useState<Lang>(loadLang);
   const t = DICT[lang];
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
   const setLang = (l: Lang) => {
     setLangState(l);
     saveLang(l);
-    document.documentElement.lang = l;
   };
   const sensorName = (k: string) => t.sensors[k] ?? k;
 
@@ -245,6 +199,9 @@ const [customSensorHeight, setCustomSensorHeight] = useState(24);
     if (l.sensor) setSensor(l.sensor);
     const f = clamp(focalLengthInMillimeters, l.minFocal, l.maxFocal);
     setFocalLengthInMillimeters(f);
+    setDistanceToSubjectInInches((distance) =>
+      Math.max(distance, Math.max(10, f / 25.4 + 0.1))
+    );
     if (l.fixedAperture) setAperture(maxApertureAt(l, f));
     else setAperture((a) => Math.max(a, maxApertureAt(l, f)));
   };
@@ -267,6 +224,9 @@ const [customSensorHeight, setCustomSensorHeight] = useState(24);
   })();
   const changeFocal = (f: number) => {
     setFocalLengthInMillimeters(f);
+    setDistanceToSubjectInInches((distance) =>
+      Math.max(distance, Math.max(10, f / 25.4 + 0.1))
+    );
     if (lens) setAperture((a) => Math.max(a, maxApertureAt(lens, f)));
   };
   const subjectName = (k: string) => t.subjects[k] ?? k;
@@ -274,28 +234,43 @@ const [customSensorHeight, setCustomSensorHeight] = useState(24);
   const convertUnits = system === "Imperial" ? toImperial : toMetric;
 
   const distanceToSubjectInMM = distanceToSubjectInInches * 25.4;
+  const distanceSliderMin = Math.max(
+    10,
+    focalLengthInMillimeters / 25.4 + 0.1
+  );
 
   const isCustomSensor = sensor === "Custom";
-const customCocCalculated = Math.sqrt(customSensorWidth ** 2 + customSensorHeight ** 2) / 1500;
-const circleOfConfusionInMillimeters = isCustomSensor
-  ? customCocCalculated
-  : CIRCLES_OF_CONFUSION[sensor].coc;
-const cropFactor = isCustomSensor
-  ? 43.27 / Math.sqrt(customSensorWidth ** 2 + customSensorHeight ** 2)
-  : CIRCLES_OF_CONFUSION[sensor].cropFactor;
-
-  const hyperFocalDistanceInMM =
-    focalLengthInMillimeters +
-    (focalLengthInMillimeters * focalLengthInMillimeters) /
-      (aperture * circleOfConfusionInMillimeters);
-  const depthOfFieldFarLimitInMM =
-    (hyperFocalDistanceInMM * distanceToSubjectInMM) /
-    (hyperFocalDistanceInMM -
-      (distanceToSubjectInMM - focalLengthInMillimeters));
-  const depthOfFieldNearLimitInMM =
-    (hyperFocalDistanceInMM * distanceToSubjectInMM) /
-    (hyperFocalDistanceInMM +
-      (distanceToSubjectInMM - focalLengthInMillimeters));
+  const customMetrics = isCustomSensor
+    ? customSensorMetrics(customSensorWidth, customSensorHeight)
+    : null;
+  const sensorInputValid = !isCustomSensor || customMetrics?.valid === true;
+  const sensorMetrics: SensorMetrics = isCustomSensor
+    ? customMetrics?.valid
+      ? customMetrics.metrics
+      : CIRCLE_OF_CONFUSION_PRESETS["35mm (full frame)"]
+    : CIRCLE_OF_CONFUSION_PRESETS[sensor as SensorPreset];
+  const circleOfConfusionInMillimeters = sensorMetrics.cocMm;
+  const cropFactor = sensorMetrics.cropFactor;
+  const opticsResult = calculateOptics({
+    focalLengthMm: focalLengthInMillimeters,
+    aperture,
+    subjectDistanceMm: Math.max(
+      distanceToSubjectInMM,
+      focalLengthInMillimeters + 0.1
+    ),
+    cocMm: circleOfConfusionInMillimeters,
+    sensorHeightMm: sensorMetrics.sensorHeightMm,
+  });
+  const calculationValid = sensorInputValid && opticsResult.valid;
+  const hyperFocalDistanceInMM = opticsResult.valid
+    ? opticsResult.hyperfocalDistanceMm
+    : 0;
+  const depthOfFieldFarLimitInMM = opticsResult.valid
+    ? opticsResult.farLimitMm
+    : 0;
+  const depthOfFieldNearLimitInMM = opticsResult.valid
+    ? opticsResult.nearLimitMm
+    : 0;
 
   const farDistanceInInches = 360;
   const nearFocalPointInInches = clamp(
@@ -312,35 +287,37 @@ const cropFactor = isCustomSensor
     farFocalPointInInches = farDistanceInInches;
   }
 
-  const sensorHeight = isCustomSensor
-  ? customSensorHeight
-  : CIRCLES_OF_CONFUSION[sensor].sensorHeight;
-  const verticalFieldOfView =
-    (2 * Math.atan(sensorHeight / 2 / focalLengthInMillimeters) * 180) /
-    Math.PI;
+  const sensorHeight = sensorMetrics.sensorHeightMm;
+  const verticalFieldOfView = opticsResult.valid
+    ? opticsResult.verticalFieldOfViewDeg
+    : 0;
 
   // ── Derived photography values
   const hyperFocalDistanceInInches = hyperFocalDistanceInMM / 25.4;
   const isInfinityFar =
-    depthOfFieldFarLimitInMM / 25.4 > farDistanceInInches ||
-    depthOfFieldFarLimitInMM <= 0;
+    calculationValid &&
+    (depthOfFieldFarLimitInMM === Number.POSITIVE_INFINITY ||
+      depthOfFieldFarLimitInMM / 25.4 > farDistanceInInches);
   const totalDofInches = farFocalPointInInches - nearFocalPointInInches;
-  const canSetHyperfocal = hyperFocalDistanceInInches <= farDistanceInInches;
-
+  const canSetHyperfocal =
+    calculationValid && hyperFocalDistanceInInches <= farDistanceInInches;
   // 35mm equivalent focal length (only relevant when not on full frame)
   const equivalentFocalLength = Math.round(
     focalLengthInMillimeters * cropFactor
   );
 
   // Diffraction: airy disk (0.001342 × N mm) should not exceed CoC
-  const diffractionLimitFStop =
-    circleOfConfusionInMillimeters / 0.001342;
-  const hasDiffractionRisk = aperture > diffractionLimitFStop;
+  const diffractionLimitFStop = opticsResult.valid
+    ? opticsResult.diffractionLimitFStop
+    : 0;
+  const hasDiffractionRisk =
+    calculationValid && aperture > diffractionLimitFStop;
 
   // DoF use-case character based on total depth
   const totalDofFeet = totalDofInches / 12;
-  const dofCharacter =
-    totalDofFeet < 0.5
+  const dofCharacter = !calculationValid
+    ? { label: "—", color: "gray" }
+    : totalDofFeet < 0.5
       ? { label: t.categories.macro, color: "purple" }
       : totalDofFeet < 3
       ? { label: t.categories.portrait, color: "blue" }
@@ -533,7 +510,11 @@ const cropFactor = isCustomSensor
           system={system}
           verticalFieldOfView={verticalFieldOfView}
           textColor={graphicTextColor}
-          onChangeDistance={(val) => setDistanceToSubjectInInches(val)}
+          onChangeDistance={(val) =>
+            setDistanceToSubjectInInches(
+              clamp(val, distanceSliderMin, farDistanceInInches)
+            )
+          }
         />
       </Box>
 
@@ -543,21 +524,27 @@ const cropFactor = isCustomSensor
           {[
             {
               label: t.near,
-              value: convertUnits(nearFocalPointInInches, 0),
+              value: calculationValid ? convertUnits(nearFocalPointInInches, 0) : "—",
             },
             {
               label: t.far,
-              value: isInfinityFar
+              value: !calculationValid
+                ? "—"
+                : isInfinityFar
                 ? "∞"
                 : convertUnits(farFocalPointInInches, 0),
             },
             {
               label: t.total,
-              value: isInfinityFar ? "∞" : convertUnits(totalDofInches, 0),
+              value: !calculationValid
+                ? "—"
+                : isInfinityFar
+                  ? "∞"
+                  : convertUnits(totalDofInches, 0),
             },
             {
               label: t.hyperfocal,
-              value: convertUnits(hyperFocalDistanceInInches, 0),
+              value: calculationValid ? convertUnits(hyperFocalDistanceInInches, 0) : "—",
             },
           ].map(({ label, value }) => (
             <Box
@@ -609,7 +596,10 @@ const cropFactor = isCustomSensor
               isDisabled={!canSetHyperfocal}
               onClick={() =>
                 setDistanceToSubjectInInches(
-                  Math.round(hyperFocalDistanceInInches)
+                  Math.max(
+                    distanceSliderMin,
+                    Math.round(hyperFocalDistanceInInches)
+                  )
                 )
               }
             >
@@ -744,7 +734,7 @@ const cropFactor = isCustomSensor
                 colorScheme="blue"
                 value={distanceToSubjectInInches}
                 onChange={(val: number) => setDistanceToSubjectInInches(val)}
-                min={10}
+                min={distanceSliderMin}
                 max={400}
                 step={1}
               >
@@ -805,7 +795,7 @@ const cropFactor = isCustomSensor
             <Box flexGrow={1}>
               <Flex justify="space-between" align="center">
                 <img src={Fisheye} alt="Fisheye lens" style={{ height: 50 }} />
-                {sensor !== "35mm (full frame)" && (
+                {calculationValid && sensor !== "35mm (full frame)" && (
                   <Text fontSize="xs" color={mutedText}>
                     {fill(t.fullFrameEq, equivalentFocalLength)}
                   </Text>
@@ -874,27 +864,41 @@ const cropFactor = isCustomSensor
         {/* Sensor + Subject */}
         <Box pt={6}>
           {isCustomSensor && (
-  <Box mt={2}>
-    <Flex gap={2} align="center" mb={1}>
-      <Text fontSize="xs" w="80px" color={mutedText}>{t.width}</Text>
-      <input
-        type="number"
-        value={customSensorWidth}
-        onChange={(e) => setCustomSensorWidth(Number(e.target.value))}
-        style={{ width: 70, padding: "2px 6px", borderRadius: 6, border: "1px solid #ccc" }}
-      />
-    </Flex>
-    <Flex gap={2} align="center" mb={1}>
-      <Text fontSize="xs" w="80px" color={mutedText}>{t.height}</Text>
-      <input
-        type="number"
-        value={customSensorHeight}
-        onChange={(e) => setCustomSensorHeight(Number(e.target.value))}
-        style={{ width: 70, padding: "2px 6px", borderRadius: 6, border: "1px solid #ccc" }}
-      />
-    </Flex>
-  </Box>
-)}<Flex gap={3} direction={{ base: "column", md: "row" }}>
+            <Box mt={2}>
+              <Flex gap={2} align="center" mb={1}>
+                <Text fontSize="xs" w="80px" color={mutedText}>{t.width}</Text>
+                <input
+                  type="number"
+                  aria-label={t.width}
+                  min={0.1}
+                  max={10000}
+                  step="any"
+                  value={customSensorWidth}
+                  onChange={(e) => setCustomSensorWidth(Number(e.target.value))}
+                  style={{ width: 70, padding: "2px 6px", borderRadius: 6, border: "1px solid #ccc" }}
+                />
+              </Flex>
+              <Flex gap={2} align="center" mb={1}>
+                <Text fontSize="xs" w="80px" color={mutedText}>{t.height}</Text>
+                <input
+                  type="number"
+                  aria-label={t.height}
+                  min={0.1}
+                  max={10000}
+                  step="any"
+                  value={customSensorHeight}
+                  onChange={(e) => setCustomSensorHeight(Number(e.target.value))}
+                  style={{ width: 70, padding: "2px 6px", borderRadius: 6, border: "1px solid #ccc" }}
+                />
+              </Flex>
+              {!customMetrics?.valid && (
+                <Text fontSize="xs" color="red.500" role="alert" mt={1}>
+                  {customMetrics?.error ?? "Sensor dimensions must be valid."}
+                </Text>
+              )}
+            </Box>
+          )}
+          <Flex gap={3} direction={{ base: "column", md: "row" }}>
             <Flex gap={2} width={{ base: "100%", md: "50%" }}>
               <Flex
                 w={{ base: "72px", md: "20%" }}
@@ -920,16 +924,17 @@ const cropFactor = isCustomSensor
                   _active={nativeSelectStyles._active}
                   sx={nativeSelectStyles.sx}
                   value={sensor}
+                  aria-label={t.sensor}
                   placeholder={t.sensor}
                   onChange={(evt) => {
                     if (!evt?.target?.value) {
                       return;
                     }
-                    setSensor(evt?.target?.value);
+                    setSensor(evt?.target?.value as SensorPreset | "Custom");
                     resetGear();
                   }}
                 >
-                  {Object.entries(CIRCLES_OF_CONFUSION).map(([key]) => (
+                  {Object.keys(CIRCLE_OF_CONFUSION_PRESETS).map((key) => (
                     <option key={key} value={key}>
                       {sensorName(key)}
                     </option>
@@ -1007,7 +1012,7 @@ const cropFactor = isCustomSensor
                   variant="outline"
                   colorScheme="blue"
                   onClick={() => {
-                    setFocalLengthInMillimeters(setup.focalLength);
+                    changeFocal(setup.focalLength);
                     setAperture(setup.aperture);
                     setSensor(setup.sensor);
                     setDistanceToSubjectInInches(setup.idealDistance);

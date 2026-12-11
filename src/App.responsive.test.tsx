@@ -64,16 +64,35 @@ test("sensor select has enough visible width on narrow mobile screens", async ()
   const { server, appUrl } = await startVite(port);
 
   try {
-    const browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    });
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      locale: "en-US",
+    });
 
     await page.goto(appUrl, { waitUntil: "networkidle" });
 
-    const sensorSelect = page.getByRole("combobox").first();
+    const sensorSelect = page.getByRole("combobox", { name: "Sensor" });
     const width = await sensorSelect.evaluate((select) => ({
       client: select.clientWidth,
       scroll: select.scrollWidth,
     }));
+
+    await sensorSelect.selectOption("Custom");
+    const customWidth = page.getByRole("spinbutton", { name: "Width (mm)" });
+    await customWidth.fill("0");
+    assert.equal(await page.getByRole("alert").isVisible(), true);
+    await customWidth.fill("36");
+    assert.equal(await page.getByRole("alert").count(), 0);
+
+    const focalSlider = page.getByRole("slider", { name: "focal length" });
+    await focalSlider.press("End");
+    const distanceSlider = page.getByRole("slider", { name: "distance to subject" });
+    const distance = Number(await distanceSlider.getAttribute("aria-valuenow"));
+    assert.ok(distance > 400 / 25.4, "focus distance remains beyond focal length");
 
     await browser.close();
 

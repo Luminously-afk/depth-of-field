@@ -42,3 +42,22 @@ test("renders vertical distance labels with a dark clipped overlay inside the fi
   assert.match(markup, /<text[^>]*fill="#1a202c"[^>]*rotate\(-90\)/i);
   assert.match(markup, /<text[^>]*fill="#1a202c"[^>]*rotate\(90\)/i);
 });
+
+test("viewBox includes the full scene range after allowing space before the lens", () => {
+  const markup = renderToStaticMarkup(
+    <PhotographyGraphic
+      distanceToSubjectInInches={72}
+      nearFocalPointInInches={60}
+      farFocalPointInInches={90}
+      farDistanceInInches={360}
+      subject="Human"
+      focalLength={50}
+      aperture={1.8}
+      system="Imperial"
+      verticalFieldOfView={27}
+      textColor="#f7fafc"
+    />
+  );
+
+  assert.match(markup, /viewBox="-43\.5 0 403\.5 /);
+});
