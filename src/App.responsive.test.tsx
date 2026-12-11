@@ -4,11 +4,25 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 
 const VITE_BIN = fileURLToPath(
   new URL("../node_modules/vite/bin/vite.js", import.meta.url)
 );
+
+// Allow tiny GPU rasterization differences, while checking actual rendered pixels.
+async function imageDifference(page: Page, a: Buffer, b: Buffer) {
+  return page.evaluate(async sources => {
+    const pixels = await Promise.all(sources.map(async src => {
+      const image = new Image(); image.src = src; await image.decode();
+      const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext("2d")!; context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, canvas.width, canvas.height).data;
+    }));
+    if (pixels[0].length !== pixels[1].length) return Infinity;
+    return pixels[0].reduce((sum, value, i) => sum + Math.abs(value - pixels[1][i]), 0) / pixels[0].length;
+  }, [a, b].map(buffer => `data:image/png;base64,${buffer.toString("base64")}`));
+}
 
 async function getOpenPort() {
   const server = createServer();
@@ -59,7 +73,7 @@ async function startVite(port: number) {
   throw new Error(`Vite server did not start:\n${output}`);
 }
 
-test("mobile controls and comparison configurations remain usable and independent", async () => {
+test("2D fallback: mobile controls and comparison configurations remain usable and independent", async () => {
   const port = await getOpenPort();
   const { server, appUrl } = await startVite(port);
   let browser: Browser | undefined;
@@ -68,6 +82,7 @@ test("mobile controls and comparison configurations remain usable and independen
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      args: ["--disable-webgl"],
     });
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -225,6 +240,138 @@ test("saved configurations persist and support save, load, overwrite, presets, a
     assert.equal(await dialog.isVisible(), true);
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     assert.equal(await page.getByText("Test setup", { exact: true }).count(), 0);
+  } finally {
+    await browser?.close().catch(() => undefined);
+    server.kill();
+    await once(server, "exit").catch(() => undefined);
+  }
+});
+
+test("live 3D views share camera state, preserve optics, and keep editor navigation independent", async () => {
+  const { server, appUrl } = await startVite(await getOpenPort());
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch({
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "en-US" });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+    await page.goto(appUrl, { waitUntil: "networkidle" });
+    const preview = page.getByTestId("scene-pov");
+    const editor = page.getByTestId("scene-editor");
+    await preview.waitFor();
+    type State = { height: number; tilt: number; rotation: number; fov: number; aspect: number; focus: number; subjectZ: number; near: number; far: number };
+    const state = async (): Promise<State> => JSON.parse((await preview.getAttribute("data-camera"))!);
+    const waitState = async (key: keyof State, value: number) => {
+      await page.waitForFunction(({ key, value }) => {
+        const data = document.querySelector('[data-testid="scene-pov"]')?.getAttribute("data-camera");
+        return data && JSON.parse(data)[key] === value;
+      }, { key, value });
+      assert.equal(await preview.getAttribute("data-camera"), await editor.getAttribute("data-camera"));
+    };
+    const initial = await state();
+    const initialPixels = await preview.screenshot();
+    const near = page.getByText("Near Focus", { exact: true }).first().locator("..");
+    const nearText = await near.innerText();
+    const height = page.getByRole("slider", { name: "Camera height above ground" });
+    const tilt = page.getByRole("slider", { name: "Camera vertical tilt" });
+    const rotation = page.getByRole("slider", { name: "Camera horizontal rotation" });
+    await height.press("End");
+    await waitState("height", 96);
+    assert.ok(await imageDifference(page, initialPixels, await preview.screenshot()) > 1, "height changes the rendered scene");
+    await tilt.press("End"); await waitState("tilt", 30);
+    const upPixels = await preview.screenshot();
+    await tilt.press("Home"); await waitState("tilt", -30);
+    assert.ok(await imageDifference(page, upPixels, await preview.screenshot()) > 1, "tilt changes the rendered scene");
+    await rotation.press("End"); await waitState("rotation", 60);
+    assert.equal((await state()).subjectZ, initial.subjectZ);
+    assert.equal(await near.innerText(), nearText);
+    await height.press("Home"); await waitState("height", 0);
+    await page.getByRole("button", { name: "Reset camera position", exact: true }).click();
+    await waitState("height", 57.7);
+    assert.deepEqual(await state(), initial);
+    assert.ok(await imageDifference(page, initialPixels, await preview.screenshot()) < 0.05, "reset restores the original composition");
+
+    const editorPixels = await editor.screenshot();
+    const rect = (await editor.boundingBox())!;
+    await page.mouse.move(rect.x + 40, rect.y + 40);
+    await page.mouse.down(); await page.mouse.move(rect.x + 150, rect.y + 95, { steps: 8 }); await page.mouse.up();
+    await page.mouse.wheel(0, -100);
+    assert.equal(editorPixels.equals(await editor.screenshot()), false);
+    assert.deepEqual(await state(), initial);
+    assert.ok(await imageDifference(page, initialPixels, await preview.screenshot()) < 0.05, "editor orbit/zoom leaves POV pixels unchanged");
+    await page.getByRole("button", { name: "Reset editor view" }).click();
+
+    await page.getByRole("slider", { name: "aperture", exact: true }).press("End");
+    await page.waitForFunction(nearLimit => {
+      const data = document.querySelector('[data-testid="scene-pov"]')?.getAttribute("data-camera");
+      return data && JSON.parse(data).near !== nearLimit;
+    }, initial.near);
+    assert.equal((await state()).fov, initial.fov);
+    assert.notEqual((await state()).near, initial.near);
+    const focal = page.getByRole("slider", { name: "focal length", exact: true });
+    await focal.press("End");
+    await page.waitForFunction(fov => {
+      const data = document.querySelector('[data-testid="scene-pov"]')?.getAttribute("data-camera");
+      return data && JSON.parse(data).fov < fov;
+    }, initial.fov);
+    await page.getByRole("slider", { name: "distance to subject", exact: true }).press("End");
+    await waitState("focus", 400 * 0.0254);
+    assert.equal((await state()).subjectZ, -400 * 0.0254);
+
+    await page.getByRole("combobox", { name: "Sensor", exact: true }).selectOption("Custom");
+    await page.getByRole("spinbutton", { name: "Width (mm)" }).fill("24");
+    await page.getByRole("spinbutton", { name: "Height (mm)" }).fill("36");
+    await waitState("aspect", 2 / 3);
+    const previewBox = (await preview.boundingBox())!;
+    assert.ok(Math.abs(previewBox.width / previewBox.height - 2 / 3) < 0.01, "sensor frame is letterboxed without distortion");
+    await page.getByRole("spinbutton", { name: "Width (mm)" }).fill("0");
+    assert.equal(await page.getByRole("alert").isVisible(), true);
+    await page.getByRole("spinbutton", { name: "Width (mm)" }).fill("36");
+
+    // Camera/lens restrictions still drive the existing focal length and aperture state.
+    const camera = page.getByRole("combobox", { name: "Camera", exact: true });
+    const cameraId = await camera.locator("option").nth(1).getAttribute("value");
+    await camera.selectOption(cameraId!);
+    const lens = page.getByRole("combobox", { name: "Lens", exact: true });
+    const lensId = await lens.locator('option[value]:not([value=""])').first().getAttribute("value");
+    await lens.selectOption(lensId!);
+    assert.ok(Number(await focal.getAttribute("aria-valuenow")) > 0);
+
+    const monitor = preview.locator("..").locator("..").locator("..");
+    const beforeLighting = await monitor.screenshot();
+    await page.locator('select').filter({ has: page.locator('option[value="golden"]') }).selectOption("winter");
+    assert.ok(await imageDifference(page, beforeLighting, await monitor.screenshot()) > 1, "lighting updates the live scene");
+    const beforeExposure = await monitor.screenshot();
+    await page.getByRole("slider", { name: "Light intensity", exact: true }).press("Home");
+    assert.ok(await imageDifference(page, beforeExposure, await monitor.screenshot()) > 1, "exposure filter still affects the live camera image");
+    await page.getByRole("checkbox", { name: "Polariser (CPL)" }).press("Space");
+    await page.getByRole("checkbox", { name: "UV filter", exact: true }).press("Space");
+
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      const overflow = await page.evaluate(() => ({
+        viewport: window.innerWidth,
+        width: document.documentElement.scrollWidth,
+        elements: Array.from(document.querySelectorAll<HTMLElement>("body *")).filter(element => element instanceof HTMLElement && element.getBoundingClientRect().right + window.scrollX > window.innerWidth + 1).map(element => ({ tag: element.tagName, text: element.textContent?.slice(0, 80), right: element.getBoundingClientRect().right + window.scrollX })).slice(-8),
+      }));
+      assert.ok(overflow.width <= overflow.viewport, JSON.stringify(overflow));
+      const box = (await editor.boundingBox())!;
+      assert.ok(box.width > 250 && box.height >= 260);
+    }
+    assert.deepEqual(errors, []);
+
+    // Loss of either WebGL context switches both views to the working 2D fallback.
+    await preview.evaluate(canvas => {
+      (canvas as HTMLCanvasElement).getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+    });
+    await page.getByText(/3D is unavailable in this browser/).waitFor();
+    assert.equal(await page.locator("canvas").count(), 0);
+    assert.equal(await page.getByTestId("subject-position").first().isVisible(), true);
   } finally {
     await browser?.close().catch(() => undefined);
     server.kill();

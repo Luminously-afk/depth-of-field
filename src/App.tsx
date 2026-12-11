@@ -41,6 +41,9 @@ import {
 
 import PhotographyGraphic, { SUBJECTS } from "./PhotographyGraphic";
 import MonitorView from "./MonitorView";
+import PhotographySceneProvider from "./PhotographySceneProvider";
+import SceneViewport, { CameraRotationSlider } from "./SceneViewport";
+import { sensorAspect } from "./sceneModel";
 import ComparisonPanel from "./ComparisonPanel";
 import SavedConfigurationsPanel from "./SavedConfigurationsPanel";
 import EducationalGuide from "./EducationalGuide";
@@ -158,6 +161,7 @@ function App() {
   const [subject, setSubject] = useState("Human");
   const [cameraHeightInInches, setCameraHeightInInches] = useState<number | null>(null);
   const [cameraTiltDegrees, setCameraTiltDegrees] = useState(0);
+  const [cameraRotationDegrees, setCameraRotationDegrees] = useState(0);
   const [system, setSystem] = useState<(typeof SYSTEMS)[number]>("Metric");
   const [sensor, setSensor] = useState<SensorPreset | "Custom">("35mm (full frame)");
   const [customSensorWidth, setCustomSensorWidth] = useState(36);
@@ -489,7 +493,26 @@ function App() {
   };
 
   return (
-    <>
+    <PhotographySceneProvider
+      settings={{
+        optics: calculationValid ? opticsResult : { valid: false, error: "Invalid optical settings" },
+        aspect: sensorAspect(sensor, customSensorWidth, customSensorHeight),
+        sensorHeightMm: sensorHeight,
+        focalLengthMm: focalLengthInMillimeters,
+        aperture,
+        cocMm: sensorMetrics.cocMm,
+        distanceInches: distanceToSubjectInInches,
+        heightInches: displayedCameraHeightInInches,
+        tiltDegrees: cameraTiltDegrees,
+        rotationDegrees: cameraRotationDegrees,
+        subject: subject as keyof typeof SUBJECTS,
+        subjectHeightInches: SUBJECTS[subject as keyof typeof SUBJECTS].height,
+        palette: scene.palette,
+        cpl: cplEffect,
+        uv: uvOn,
+      }}
+      onDistance={(value) => setDistanceToSubjectInInches(clamp(value, distanceSliderMin, 400))}
+    >
       <Flex
         bg={topBarBg}
         justify="flex-end"
@@ -534,7 +557,7 @@ function App() {
       <Flex direction={{ base: "column", lg: "row" }} align="flex-start">
       <Box flex="1" minW={0} w="100%">
       <Box p={2} pt={4}>
-        <PhotographyGraphic
+        <SceneViewport kind="editor" fallback={<PhotographyGraphic
           distanceToSubjectInInches={distanceToSubjectInInches}
           nearFocalPointInInches={nearFocalPointInInches}
           farFocalPointInInches={farFocalPointInInches}
@@ -552,7 +575,7 @@ function App() {
               clamp(val, distanceSliderMin, farDistanceInInches)
             )
           }
-        />
+        />} />
         <Box mt={3} p={3} border="1px" borderColor={borderColor} rounded="lg">
           <Flex justify="space-between" align="center" gap={2} mb={2}>
             <Text fontSize="sm" fontWeight="semibold">Camera viewpoint</Text>
@@ -562,13 +585,14 @@ function App() {
               onClick={() => {
                 setCameraHeightInInches(null);
                 setCameraTiltDegrees(0);
+                setCameraRotationDegrees(0);
               }}
-              isDisabled={cameraHeightInInches === null && cameraTiltDegrees === 0}
+              isDisabled={cameraHeightInInches === null && cameraTiltDegrees === 0 && cameraRotationDegrees === 0}
             >
               Reset camera position
             </Button>
           </Flex>
-          <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
+          <SimpleGrid columns={{ base: 1, sm: 3 }} spacing={4}>
             <Box>
               <Flex justify="space-between" mb={1}>
                 <Text fontSize="xs" color={mutedText}>Camera height above ground</Text>
@@ -605,7 +629,15 @@ function App() {
                 <SliderThumb />
               </Slider>
             </Box>
+            <Box>
+              <Flex justify="space-between" mb={1}>
+                <Text fontSize="xs" color={mutedText}>Camera horizontal rotation</Text>
+                <Text fontSize="xs" color={mutedText}>{cameraRotationDegrees > 0 ? "+" : ""}{cameraRotationDegrees}°</Text>
+              </Flex>
+              <CameraRotationSlider value={cameraRotationDegrees} onChange={setCameraRotationDegrees} />
+            </Box>
           </SimpleGrid>
+          <Text fontSize="xs" color={mutedText} mt={2}>Use the subject distance control below to set camera-to-subject and focus distance. Orbiting the editor does not move the photography camera.</Text>
         </Box>
       </Box>
 
@@ -796,7 +828,7 @@ function App() {
           </Flex>
           {lens && (
             <Flex mt={2} justify="flex-start" pl={{ base: "80px", md: "calc(10% + 8px)" }}>
-              <Badge colorScheme="blue" variant="subtle" px={2} py={0.5} fontSize="xs" rounded="md" textTransform="none">
+              <Badge colorScheme="blue" variant="subtle" px={2} py={0.5} fontSize="xs" rounded="md" textTransform="none" whiteSpace="normal">
                 {lens.maker} · {isPrime ? `${lens.minFocal} mm` : `${lens.minFocal}–${lens.maxFocal} mm`} ·{" "}
                 {lens.apertureWide === lens.apertureTele ? `f/${lens.apertureWide}` : `f/${lens.apertureWide}–${lens.apertureTele}`}
                 {camera ? ` · ${camera.brand} ${camera.model}` : ""}
@@ -941,6 +973,7 @@ function App() {
               <Badge
                 colorScheme="orange"
                 variant="subtle"
+                whiteSpace="normal"
                 px={2}
                 py={0.5}
                 fontSize="xs"
@@ -1432,7 +1465,7 @@ function App() {
           {t.github}
         </Button>
       </Box>
-    </>
+    </PhotographySceneProvider>
   );
 }
 

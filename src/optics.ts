@@ -66,6 +66,18 @@ export type OpticsInput = {
   sensorHeightMm: number;
 };
 
+// Thin-lens defocus: b = coefficient * |objectDistance - focusDistance| / objectDistance.
+// Extracted unchanged from the existing monitor; distances in the ratio share a unit.
+export function defocusCoefficientMm(focalLengthMm: number, aperture: number, focusDistanceMm: number) {
+  if (![focalLengthMm, aperture, focusDistanceMm].every(Number.isFinite) || focalLengthMm <= 0 || aperture <= 0 || focusDistanceMm <= focalLengthMm) return 0;
+  return focalLengthMm * focalLengthMm / (aperture * (focusDistanceMm - focalLengthMm));
+}
+
+export function defocusDiameterMm(coefficientMm: number, objectDistance: number, focusDistance: number) {
+  if (objectDistance <= 0 || !Number.isFinite(objectDistance) || !Number.isFinite(focusDistance)) return 0;
+  return coefficientMm * Math.abs(objectDistance - focusDistance) / objectDistance;
+}
+
 export type OpticsResult =
   | {
       valid: true;

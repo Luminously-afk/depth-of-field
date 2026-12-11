@@ -1,7 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { Box, Text, useColorModeValue } from "@chakra-ui/react";
 import { SUBJECTS } from "./PhotographyGraphic";
 import type { ScenePalette } from "./lighting";
+import { defocusCoefficientMm, defocusDiameterMm } from "./optics";
+import { PhotographySceneContext } from "./PhotographySceneContext";
+import SceneViewport from "./SceneViewport";
 
 // Simulated "what the photographer sees on the camera monitor".
 // World units are inches, distances measured from the camera.
@@ -61,6 +64,15 @@ export default function MonitorView({
   logView = false,
   profileTag = "",
 }: Props) {
+  const sceneContext = useContext(PhotographySceneContext);
+  const live = !!sceneContext && !sceneContext.failed;
+  const aspect = sceneContext?.settings.aspect ?? 1.5;
+  // Fit the actual sensor frame into the existing monitor without stretching it.
+  const frameW = Math.min(VB_W, VB_H * aspect);
+  const frameH = Math.min(VB_H, VB_W / aspect);
+  const frameX = (VB_W - frameW) / 2;
+  const frameY = (VB_H - frameH) / 2;
+  const projected = sceneContext?.framing;
   const gain = Math.pow(2, exposureDelta);
   const slope = cast.map((c) => (c * gain) / (logView ? 8 : 1));
   // log encoding of linear light 0..8 (≈ middle grey at ~40 %)
@@ -83,13 +95,12 @@ export default function MonitorView({
   const horizonY = Math.max(0, Math.min(VB_H, VB_H / 2 + tiltOffset));
 
   const dMM = distanceInInches * 25.4;
-  const f = focalLength;
+  const blurCoefficient = defocusCoefficientMm(focalLength, aperture, dMM);
 
   // Blur-disc diameter in viewBox units for an object at distance x (inches)
   const blurAt = (xIn: number) => {
     const xMM = xIn * 25.4;
-    if (dMM <= f) return 0;
-    const bMM = (f * f * Math.abs(xMM - dMM)) / (aperture * xMM * (dMM - f));
+    const bMM = defocusDiameterMm(blurCoefficient, xMM, dMM);
     if (bMM <= cocMM) return 0;
     return Math.min((bMM / sensorHeightMM) * VB_H, 80);
   };
@@ -146,53 +157,7 @@ export default function MonitorView({
   const frameBorder = useColorModeValue("gray.300", "gray.600");
   const muted = useColorModeValue("gray.500", "gray.400");
 
-  return (
-    <Box>
-      <Text
-        fontSize="xs"
-        fontWeight="semibold"
-        color={muted}
-        textTransform="uppercase"
-        letterSpacing="wider"
-        mb={2}
-        textAlign="center"
-      >
-        {title}
-      </Text>
-      <Box
-        bg="#111"
-        p={{ base: 2, md: 3 }}
-        rounded="xl"
-        border="1px"
-        borderColor={frameBorder}
-        shadow="md"
-      >
-        <svg
-          viewBox={`0 0 ${VB_W} ${VB_H}`}
-          style={{ width: "100%", height: "auto", display: "block", borderRadius: 4 }}
-          role="img"
-          aria-label={title}
-        >
-          <defs>
-            <clipPath id="mon-frame">
-              <rect x={0} y={0} width={VB_W} height={VB_H} />
-            </clipPath>
-            <linearGradient id="mon-sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={P.skyTop} />
-              <stop offset="100%" stopColor={P.skyBottom} />
-            </linearGradient>
-            <linearGradient id="mon-ground" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={P.groundTop} />
-              <stop offset="100%" stopColor={P.groundBottom} />
-            </linearGradient>
-            {P.lights.map((c, i) => (
-              <radialGradient key={i} id={`mon-bokeh-${i}`}>
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-                <stop offset="45%" stopColor={c} stopOpacity="0.95" />
-                <stop offset="100%" stopColor={c} stopOpacity="0.55" />
-              </radialGradient>
-            ))}
-            <filter id="mon-expose" colorInterpolationFilters="sRGB" x={0} y={0} width={VB_W} height={VB_H} filterUnits="userSpaceOnUse">
+  const exposureTransfer = <>
               <feColorMatrix type="saturate" values={String(1 + (P.indoor ? 0.05 : 0.35) * cpl)} />
               <feComponentTransfer>
                 <feFuncR type="gamma" amplitude={1} exponent={2.2} offset={0} />
@@ -220,6 +185,66 @@ export default function MonitorView({
                   <feFuncB type="gamma" amplitude={1} exponent={1 / 2.2} offset={0} />
                 </feComponentTransfer>
               )}
+  </>;
+
+  return (
+    <Box>
+      <Text
+        fontSize="xs"
+        fontWeight="semibold"
+        color={muted}
+        textTransform="uppercase"
+        letterSpacing="wider"
+        mb={2}
+        textAlign="center"
+      >
+        {title}
+      </Text>
+      <Box
+        bg="#111"
+        p={{ base: 2, md: 3 }}
+        rounded="xl"
+        border="1px"
+        borderColor={frameBorder}
+        shadow="md"
+      >
+        <Box position="relative" style={{ aspectRatio: "3 / 2" }} overflow="hidden" rounded="sm">
+        {live && <Box position="absolute"
+          left={`${frameX / VB_W * 100}%`} top={`${frameY / VB_H * 100}%`}
+          width={`${frameW / VB_W * 100}%`} height={`${frameH / VB_H * 100}%`}
+          style={{ filter: "url(#mon-scene-expose)" }}>
+          <SceneViewport kind="pov" />
+        </Box>}
+        <svg
+          viewBox={`0 0 ${VB_W} ${VB_H}`}
+          style={{ width: "100%", height: "100%", display: "block", borderRadius: 4, position: "absolute", inset: 0, pointerEvents: "none" }}
+          role="img"
+          aria-label={title}
+        >
+          <defs>
+            <filter id="mon-scene-expose" colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
+              {exposureTransfer}
+            </filter>
+            <clipPath id="mon-frame">
+              <rect x={0} y={0} width={VB_W} height={VB_H} />
+            </clipPath>
+            <linearGradient id="mon-sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={P.skyTop} />
+              <stop offset="100%" stopColor={P.skyBottom} />
+            </linearGradient>
+            <linearGradient id="mon-ground" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={P.groundTop} />
+              <stop offset="100%" stopColor={P.groundBottom} />
+            </linearGradient>
+            {P.lights.map((c, i) => (
+              <radialGradient key={i} id={`mon-bokeh-${i}`}>
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+                <stop offset="45%" stopColor={c} stopOpacity="0.95" />
+                <stop offset="100%" stopColor={c} stopOpacity="0.55" />
+              </radialGradient>
+            ))}
+            <filter id="mon-expose" colorInterpolationFilters="sRGB" x={0} y={0} width={VB_W} height={VB_H} filterUnits="userSpaceOnUse">
+              {exposureTransfer}
             </filter>
             <linearGradient id="mon-cpl" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#1d3f8a" />
@@ -250,7 +275,7 @@ export default function MonitorView({
           </defs>
 
           <g clipPath="url(#mon-frame)">
-          <g filter="url(#mon-expose)">
+          <g filter="url(#mon-expose)" display={live ? "none" : undefined}>
             {/* A level camera keeps the distant horizon at frame centre. */}
             <rect x={0} y={0} width={VB_W} height={Math.min(VB_H, horizonY + 1)} fill="url(#mon-sky)" />
             <rect data-testid="monitor-ground" x={0} y={horizonY} width={VB_W} height={VB_H - horizonY} fill="url(#mon-ground)" />
@@ -349,13 +374,13 @@ export default function MonitorView({
             </g>
 
             {/* AF box */}
-            {focusBox.w < VB_W * 1.2 && (
+            {(!live ? focusBox.w < VB_W * 1.2 : projected?.visible) && (
               <rect
                 data-testid="monitor-focus-box"
-                x={focusBox.x}
-                y={focusBox.y}
-                width={focusBox.w}
-                height={focusBox.h}
+                x={live && projected ? frameX + projected.x * frameW - 12 : focusBox.x}
+                y={live && projected ? frameY + projected.y * frameH - 12 : focusBox.y}
+                width={live ? 24 : focusBox.w}
+                height={live ? 24 : focusBox.h}
                 fill="none"
                 stroke="#3ee07a"
                 strokeWidth={1}
@@ -406,9 +431,10 @@ export default function MonitorView({
             )}
           </g>
         </svg>
+        </Box>
       </Box>
       <Text fontSize="xs" color={muted} mt={2} textAlign="center">
-        {caption}
+        {live ? "Live 3D camera view · illustrative lens blur and exposure. " : ""}{caption}
       </Text>
     </Box>
   );

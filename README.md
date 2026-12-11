@@ -13,14 +13,14 @@ This version is improved and extended by **[Benedict (Luminously-afk)](https://g
 - Independent camera configuration comparison.
 - Saved camera configurations and photography presets with browser storage.
 - Optional educational explanations, formulas, and worked examples.
-- Camera height and vertical tilt controls, with synchronized monitor preview framing.
+- Integrated Three.js scene with camera height, tilt, horizontal rotation, and a live camera POV.
 - Shared optical calculation utilities, input validation, and regression tests.
 
 Source and contributions for this version: [Luminously-afk/depth-of-field](https://github.com/Luminously-afk/depth-of-field).
 
 ## Features
 
-- Live DoF diagram with a draggable subject
+- Interactive 3D DoF scene with a draggable subject and a 2D fallback
 - Near focus, far focus, total DoF, and hyperfocal readouts
 - Metric / Imperial units
 - Preset sensor sizes (webcam → medium format) plus a **Custom** sensor option
@@ -28,6 +28,20 @@ Source and contributions for this version: [Luminously-afk/depth-of-field](https
 - Diffraction warning when the aperture is small enough to soften the image
 - Quick presets for common camera/lens setups
 - Light and dark modes
+
+## Integrated 3D visualization
+
+The scene editor and monitor render the **same scene** through separate cameras. The existing height, tilt, subject distance, focal length, aperture, sensor, and subject controls drive the photography camera. Horizontal rotation adds left/right composition. The existing distance control also sets focus distance; moving or rotating the camera does not change the optical readouts. Reset camera position restores height, tilt, and rotation.
+
+Drag empty space to orbit the editor, right-drag to pan, and scroll to zoom. Touch supports orbit and two-finger pan/zoom; arrow keys pan when the editor is focused. Drag the subject to change its distance. **Reset editor view** frames the current setup. Editor navigation never changes the photography camera or its POV.
+
+Green, blue, and orange planes mark the near, focus, and far distances calculated by `optics.ts`. Guides rotate with the photography camera. Infinite far limits have no closing plane, and finite limits beyond 50 m are identified as outside the guide range. These are acceptable-sharpness guides, not physical sharpness boundaries.
+
+The monitor retains exposure, white balance, filters, log/LUT preview, grain, and HUD controls. Its image comes from the actual photography camera, with the optical engine's vertical FOV and the sensor aspect ratio; non-3:2 sensors are letterboxed instead of stretched. Presets retain their existing nominal heights with conventional format aspect ratios; custom sensors use both entered dimensions. The preview adds bounded thin-lens defocus using the original monitor's blur formula, now shared in `optics.ts`.
+
+The implementation uses [Three.js](https://threejs.org/) and its [OrbitControls](https://threejs.org/docs/pages/OrbitControls) directly, with no additional React renderer dependency. Renderers load separately from the main UI, render on changes, cap pixel density, resize with their containers, and dispose of GPU resources on unmount. If WebGL 2 is unavailable or a context is lost, both views use the existing SVG visualization. Horizontal rotation requires 3D; other controls remain available.
+
+Limitations: models are procedural illustrations; blur is capped at a 12-pixel radius and can soften object edges. This is not a physically complete lens, diffraction, motion blur, or lighting simulation. Camera positioning is session-only, as before; saved configurations and comparison continue to use optical settings, with comparison retaining its compact 2D diagrams.
 
 ## Getting Started
 
@@ -67,11 +81,13 @@ npm run preview
 | `npm run build`   | Type-check (`tsc`) and build to `dist/`     |
 | `npm run preview` | Serve the production build locally          |
 | `npm run lint`    | Run ESLint over the `ts`/`tsx` sources      |
-| `npm test`        | Run the unit tests (`tsx --test`)           |
+| `npm test`        | Run unit and Playwright browser tests      |
+
+Browser tests need Chromium (`npx playwright install chromium`) or a local Chrome executable specified by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Tests cover optical results, camera projection, independent editor navigation, live preview pixels, exposure controls, responsive sizing, WebGL failure, comparison, and saved configurations.
 
 ## How the values are calculated
 
-All optics are computed in `src/App.tsx` from four inputs — **focal length** (`f`, mm), **aperture** (`N`, the f-number), **subject distance** (`s`), and the selected **sensor** — plus a **circle of confusion** derived from that sensor. Distances are tracked internally in millimeters and converted to feet/inches or centimeters for display (`src/utils/units.ts`).
+All optics are computed in `src/optics.ts` from four inputs — **focal length** (`f`, mm), **aperture** (`N`, the f-number), **subject distance** (`s`), and the selected **sensor** — plus a **circle of confusion** derived from that sensor. Distances are tracked internally in millimeters and converted to feet/inches or centimeters for display (`src/utils/units.ts`).
 
 ### Circle of Confusion (CoC)
 
@@ -157,8 +173,16 @@ Internally everything is inches/millimeters; `src/utils/units.ts` formats the ou
 
 ```
 src/
-  App.tsx                # Inputs, state, and all DoF/CoC/hyperfocal math
-  PhotographyGraphic.tsx # The scene diagram (subject, focus cone, limits)
+  App.tsx                # Shared inputs and application state
+  optics.ts              # Optical engine and shared defocus math
+  PhotographyScene.ts    # Shared 3D world, cameras, resources, and editor controls
+  PhotographySceneProvider.tsx # React lifecycle and scene updates
+  PhotographySceneContext.ts  # Typed scene context
+  SceneViewport.tsx      # Editor/POV mounting and fallback
+  sceneModel.ts          # Projection, unit mapping, and focus guide data
+  DepthPreview.ts        # Bounded GPU defocus pass
+  MonitorView.tsx        # Live POV with existing exposure effects and HUD
+  PhotographyGraphic.tsx # SVG fallback and compact comparison diagrams
   selectStyles.ts        # Theme-aware styling for native selects
   utils/units.ts         # Imperial/metric formatting
   assets/                # Lens illustrations
