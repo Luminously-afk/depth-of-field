@@ -1146,6 +1146,8 @@ function App() {
         order={{ base: -1, lg: 0 }}
       >
         <MonitorView
+          cameraHeightInInches={displayedCameraHeightInInches}
+          cameraTiltDegrees={cameraTiltDegrees}
           focalLength={focalLengthInMillimeters}
           aperture={aperture}
           distanceInInches={distanceToSubjectInInches}

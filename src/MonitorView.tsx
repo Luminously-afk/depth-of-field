@@ -8,7 +8,7 @@ import type { ScenePalette } from "./lighting";
 
 const VB_W = 300;
 const VB_H = 200;
-const EYE_HEIGHT = 60; // camera held at ~1.5 m
+const EYE_HEIGHT = 60; // fixed reference height for the existing scene artwork
 
 type Props = {
   focalLength: number; // mm
@@ -17,6 +17,8 @@ type Props = {
   sensorHeightMM: number;
   cocMM: number;
   subject: keyof typeof SUBJECTS;
+  cameraHeightInInches: number;
+  cameraTiltDegrees: number;
   hudLabel: string; // e.g. "2.0 m"
   title: string;
   caption: string;
@@ -41,6 +43,8 @@ export default function MonitorView({
   sensorHeightMM,
   cocMM,
   subject,
+  cameraHeightInInches,
+  cameraTiltDegrees,
   hudLabel,
   title,
   caption,
@@ -69,6 +73,14 @@ export default function MonitorView({
   const frameHeightAt = (x: number) => 2 * x * Math.tan(vfovRad / 2);
   const scaleAt = (x: number) => VB_H / frameHeightAt(x);
   const halfWidthAt = (x: number) => (frameHeightAt(x) * (VB_W / VB_H)) / 2;
+  // Framing approximation for the existing flat scene layers. Height produces
+  // parallax by layer distance; positive (upward) tilt moves the scene downward.
+  // Keep blur, exposure and layer sizes independent of these viewing controls.
+  const tiltOffset = (VB_H / (2 * Math.tan(vfovRad / 2))) *
+    Math.tan((cameraTiltDegrees * Math.PI) / 180);
+  const framingOffsetAt = (distance: number) =>
+    (cameraHeightInInches - EYE_HEIGHT) * scaleAt(distance) + tiltOffset;
+  const horizonY = Math.max(0, Math.min(VB_H, VB_H / 2 + tiltOffset));
 
   const dMM = distanceInInches * 25.4;
   const f = focalLength;
@@ -103,7 +115,7 @@ export default function MonitorView({
   }, [subject]);
 
   const layer = (dist: number) =>
-    `translate(${VB_W / 2} ${VB_H / 2}) scale(${scaleAt(dist)})`;
+    `translate(${VB_W / 2} ${VB_H / 2 + framingOffsetAt(dist)}) scale(${scaleAt(dist)})`;
   const stdDev = (dist: number) => blurAt(dist) / 2.5;
 
   // Trees across the frame
@@ -126,7 +138,7 @@ export default function MonitorView({
   const subjectBlur = stdDev(d);
   const focusBox = {
     x: VB_W / 2 - (bbox.w * scaleAt(d)) / 2 - 4,
-    y: VB_H / 2 + (EYE_HEIGHT - bbox.h) * scaleAt(d) - 4,
+    y: VB_H / 2 + framingOffsetAt(d) + (EYE_HEIGHT - bbox.h) * scaleAt(d) - 4,
     w: bbox.w * scaleAt(d) + 8,
     h: bbox.h * scaleAt(d) * 0.35 + 8,
   };
@@ -239,16 +251,17 @@ export default function MonitorView({
 
           <g clipPath="url(#mon-frame)">
           <g filter="url(#mon-expose)">
-            {/* Sky + ground (horizon at camera height = frame centre) */}
-            <rect x={0} y={0} width={VB_W} height={VB_H / 2 + 1} fill="url(#mon-sky)" />
-            <rect x={0} y={VB_H / 2} width={VB_W} height={VB_H / 2} fill="url(#mon-ground)" />
+            {/* A level camera keeps the distant horizon at frame centre. */}
+            <rect x={0} y={0} width={VB_W} height={Math.min(VB_H, horizonY + 1)} fill="url(#mon-sky)" />
+            <rect data-testid="monitor-ground" x={0} y={horizonY} width={VB_W} height={VB_H - horizonY} fill="url(#mon-ground)" />
             {!P.indoor && cpl > 0 && (
-              <rect x={0} y={0} width={VB_W} height={VB_H / 2} fill="url(#mon-cpl)" opacity={cpl * 0.55} style={{ mixBlendMode: "multiply" }} />
+              <rect x={0} y={0} width={VB_W} height={horizonY} fill="url(#mon-cpl)" opacity={cpl * 0.55} style={{ mixBlendMode: "multiply" }} />
             )}
 
             {/* Distant hills */}
             {!P.indoor && <g filter="url(#mon-b-hills)">
               <path
+                transform={`translate(0 ${framingOffsetAt(hillsDist)})`}
                 d={`M0 ${VB_H / 2 + 1} L0 ${VB_H / 2 - 14} Q60 ${VB_H / 2 - 30} 120 ${VB_H / 2 - 16} T240 ${VB_H / 2 - 20} T300 ${VB_H / 2 - 12} L300 ${VB_H / 2 + 1} Z`}
                 fill={P.hills}
                 opacity={uv ? 0.92 : 0.8}
@@ -257,7 +270,7 @@ export default function MonitorView({
 
             {/* Tree line behind the subject */}
             <g filter="url(#mon-b-trees)">
-              <g transform={layer(treesDist)}>
+              <g data-testid="monitor-trees" transform={layer(treesDist)}>
                 {P.indoor
                   ? trees.map((x, i) => (
                       <rect
@@ -282,7 +295,7 @@ export default function MonitorView({
             </g>
 
             {/* String lights → bokeh */}
-            <g>
+            <g data-testid="monitor-lights" transform={`translate(0 ${framingOffsetAt(lightsDist)})`}>
               {lights.map((l, i) => {
                 const cx = VB_W / 2 + l.x * lightScale;
                 const cy = VB_H / 2 + l.y * lightScale;
@@ -298,7 +311,7 @@ export default function MonitorView({
 
             {/* Subject (always on the focus plane) */}
             <g filter="url(#mon-b-subj)">
-              <g transform={layer(d)}>
+              <g data-testid="monitor-subject" transform={layer(d)}>
                 <g
                   transform={`translate(${-(bbox.x + bbox.w / 2)} ${EYE_HEIGHT - (bbox.y + bbox.h)})`}
                   fill="#2d2a32"
@@ -312,7 +325,7 @@ export default function MonitorView({
 
             {/* Foreground branch at the left edge */}
             <g filter="url(#mon-b-branch)">
-              <g transform={layer(branchDist)}>
+              <g data-testid="monitor-foreground" transform={layer(branchDist)}>
                 <g transform={`translate(${-halfWidthAt(branchDist)} ${-frameHeightAt(branchDist) * 0.18}) scale(${frameHeightAt(branchDist) / 60})`}>
                   <path d="M-4 18 Q8 10 16 4" stroke={P.indoor ? "#7a6a52" : "#3b2f22"} strokeWidth={1.2} fill="none" />
                   {[0, 1, 2, 3, 4].map((i) => (
@@ -338,6 +351,7 @@ export default function MonitorView({
             {/* AF box */}
             {focusBox.w < VB_W * 1.2 && (
               <rect
+                data-testid="monitor-focus-box"
                 x={focusBox.x}
                 y={focusBox.y}
                 width={focusBox.w}
@@ -349,7 +363,7 @@ export default function MonitorView({
             )}
 
             {/* HUD */}
-            <rect x={0} y={VB_H - 14} width={VB_W} height={14} fill="#000" opacity={0.55} />
+            <rect data-testid="monitor-hud" x={0} y={VB_H - 14} width={VB_W} height={14} fill="#000" opacity={0.55} />
             <text x={5} y={VB_H - 4.5} fill="#fff" fontSize={6.5} fontFamily="ui-monospace, Menlo, monospace">
               {shutterLabel}  F{aperture.toFixed(1)}  ISO {isoLabel}
             </text>

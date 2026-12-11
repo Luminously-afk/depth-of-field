@@ -82,15 +82,39 @@ test("mobile controls and comparison configurations remain usable and independen
     const initialNearReadout = await nearReadout.innerText();
     const cameraHeight = page.getByRole("slider", { name: "Camera height above ground" });
     const cameraTilt = page.getByRole("slider", { name: "Camera vertical tilt" });
+    const preview = page.locator('svg[role="img"]').first();
+    const previewSubject = page.getByTestId("monitor-subject");
+    const previewY = async () => Number(
+      (await previewSubject.getAttribute("transform"))?.match(/translate\(150 ([^)]+)\)/)?.[1]
+    );
+    const initialPreviewY = await previewY();
+    const initialPreview = await preview.screenshot();
+    const initialFocusY = Number(await page.getByTestId("monitor-focus-box").getAttribute("y"));
+    const initialTrees = await page.getByTestId("monitor-trees").getAttribute("transform");
+    const initialLights = await page.getByTestId("monitor-lights").getAttribute("transform");
+    const initialForeground = await page.getByTestId("monitor-foreground").getAttribute("transform");
     await cameraHeight.press("End");
     assert.equal(await cameraHeight.getAttribute("aria-valuenow"), "96");
+    const raisedPreviewY = await previewY();
+    assert.ok(raisedPreviewY > initialPreviewY, "raising the camera lowers the subject in the monitor");
+    assert.ok(Number(await page.getByTestId("monitor-focus-box").getAttribute("y")) > initialFocusY);
+    assert.notEqual(await page.getByTestId("monitor-trees").getAttribute("transform"), initialTrees);
+    assert.notEqual(await page.getByTestId("monitor-lights").getAttribute("transform"), initialLights);
+    assert.notEqual(await page.getByTestId("monitor-foreground").getAttribute("transform"), initialForeground);
+    assert.equal(initialPreview.equals(await preview.screenshot()), false, "monitor pixels change with camera height");
     const levelView = await page.getByTestId("field-of-view").first().getAttribute("d");
     await cameraTilt.press("End");
     assert.equal(await cameraTilt.getAttribute("aria-valuenow"), "30");
+    assert.ok(await previewY() > raisedPreviewY, "tilting upward lowers the scene in the monitor");
+    assert.ok(Number(await page.getByTestId("monitor-ground").getAttribute("y")) > 100);
     assert.notEqual(await page.getByTestId("field-of-view").first().getAttribute("d"), levelView);
     assert.match(await page.getByTestId("lens-direction").first().getAttribute("transform") ?? "", /rotate\(-30\)/);
     await cameraTilt.press("Home");
     assert.equal(await cameraTilt.getAttribute("aria-valuenow"), "-30");
+    assert.ok(await previewY() < raisedPreviewY, "tilting downward raises the scene in the monitor");
+    assert.ok(Number(await page.getByTestId("monitor-ground").getAttribute("y")) < 100);
+    assert.equal(await page.getByTestId("monitor-hud").getAttribute("y"), "186");
+    assert.equal(await nearReadout.innerText(), initialNearReadout);
     assert.match(await page.getByTestId("lens-direction").first().getAttribute("transform") ?? "", /rotate\(30\)/);
     await cameraHeight.press("Home");
     assert.equal(await cameraHeight.getAttribute("aria-valuenow"), "0");
@@ -103,6 +127,10 @@ test("mobile controls and comparison configurations remain usable and independen
     await page.getByRole("button", { name: "Reset camera position" }).click();
     assert.equal(await cameraHeight.getAttribute("aria-valuenow"), "57.7");
     assert.equal(await cameraTilt.getAttribute("aria-valuenow"), "0");
+    assert.equal(await previewY(), initialPreviewY);
+    assert.equal(Number(await page.getByTestId("monitor-focus-box").getAttribute("y")), initialFocusY);
+    assert.equal(await page.getByTestId("monitor-trees").getAttribute("transform"), initialTrees);
+    assert.equal(await page.getByTestId("monitor-ground").getAttribute("y"), "100");
     assert.equal(await subjectPosition.getAttribute("transform"), initialSubjectTransform);
     assert.equal(await nearReadout.innerText(), initialNearReadout);
 
