@@ -31,16 +31,6 @@ Source and contributions for this version: [Luminously-afk/depth-of-field](https
 
 ## Integrated 3D visualization
 
-### Camera scene presets
-
-The **Camera scene preset** selector beside the monitor applies Portrait, Landscape, Street, Close-up, Environmental Portrait, Sports / Action, or Low Light settings with one selection. These starting points follow familiar [camera scene-mode conventions](https://onlinemanual.nikonimglib.com/d7500/en/07_scene_mode_01.html); they do not guarantee a photographic result.
-
-Each preset sets focal length, aperture, sample focus distance, shutter speed, ISO, and auto white balance in photo/manual exposure mode. Focal length adapts to the current sensor crop factor, and the selected lens's zoom and aperture limits are respected. Exposure uses the existing lighting calculations with the current light, filters, and picture-profile ISO floor. Gear, subject, lighting, filters, and viewpoint remain as chosen. When exposure targets cannot be met, the preset reports the limitation.
-
-Settings apply once: manual edits remain available and **Reapply** recalculates for changed lighting. The selection records the last applied preset rather than enabling continuous automation. Existing saved configurations continue to store optical settings; they do not store the exposure settings added by these scene presets.
-
-### Scene and monitor
-
 The scene editor and monitor render the **same scene** through separate cameras. The existing height, tilt, subject distance, focal length, aperture, sensor, and subject controls drive the photography camera. Horizontal rotation adds left/right composition. The existing distance control also sets focus distance; moving or rotating the camera does not change the optical readouts. Reset camera position restores height, tilt, and rotation.
 
 Drag empty space to orbit the editor, right-drag to pan, and scroll to zoom. Touch supports orbit and two-finger pan/zoom; arrow keys pan when the editor is focused. Drag the subject to change its distance. **Reset editor view** frames the current setup. Editor navigation never changes the photography camera or its POV.
