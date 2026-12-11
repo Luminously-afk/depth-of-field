@@ -120,3 +120,49 @@ test("mobile controls and comparison configurations remain usable and independen
     await once(server, "exit").catch(() => undefined);
   }
 });
+
+test("saved configurations persist and support save, load, overwrite, presets, and confirmed delete", async () => {
+  const port = await getOpenPort();
+  const { server, appUrl } = await startVite(port);
+
+  try {
+    const browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "en-US" });
+    await page.goto(appUrl, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /Saved Camera Configurations & Presets/ }).click();
+    await page.getByRole("button", { name: "Save current configuration" }).click();
+    await page.getByRole("textbox", { name: "Configuration name" }).fill("Test setup");
+    await page.getByRole("button", { name: "Save configuration" }).click();
+    assert.equal(await page.getByText("Test setup", { exact: true }).count(), 1);
+
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /Saved Camera Configurations & Presets/ }).click();
+    assert.equal(await page.getByText("Test setup", { exact: true }).count(), 1);
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    assert.equal(await page.getByRole("slider", { name: "focal length" }).getAttribute("aria-valuenow"), "50");
+
+    await page.getByRole("button", { name: "Edit / Overwrite" }).click();
+    await page.getByRole("slider", { name: "aperture" }).press("End");
+    await page.getByRole("button", { name: "Overwrite configuration" }).click();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /Saved Camera Configurations & Presets/ }).click();
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    assert.equal(await page.getByRole("slider", { name: "aperture" }).getAttribute("aria-valuenow"), "22");
+
+    await page.getByRole("button", { name: "Apply", exact: true }).first().click();
+    assert.equal(await page.getByRole("slider", { name: "focal length" }).getAttribute("aria-valuenow"), "85");
+
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    const dialog = page.getByRole("alertdialog");
+    assert.equal(await dialog.isVisible(), true);
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    assert.equal(await page.getByText("Test setup", { exact: true }).count(), 0);
+    await browser.close();
+  } finally {
+    server.kill();
+    await once(server, "exit").catch(() => undefined);
+  }
+});

@@ -42,6 +42,8 @@ import {
 import PhotographyGraphic, { SUBJECTS } from "./PhotographyGraphic";
 import MonitorView from "./MonitorView";
 import ComparisonPanel from "./ComparisonPanel";
+import SavedConfigurationsPanel from "./SavedConfigurationsPanel";
+import type { CameraConfigurationSnapshot } from "./savedConfigurations";
 import {
   SCENES,
   SHUTTER_SPEEDS,
@@ -453,6 +455,31 @@ function App() {
         }));
     }
   }, [system, farDistanceInInches]);
+
+  const savedConfiguration: CameraConfigurationSnapshot = {
+    sensor,
+    customSensorWidthMm: sensor !== "Custom" && (!Number.isFinite(customSensorWidth) || customSensorWidth < 0.1 || customSensorWidth > 10_000) ? 36 : customSensorWidth,
+    customSensorHeightMm: sensor !== "Custom" && (!Number.isFinite(customSensorHeight) || customSensorHeight < 0.1 || customSensorHeight > 10_000) ? 24 : customSensorHeight,
+    focalLengthMm: focalLengthInMillimeters,
+    aperture,
+    subjectDistanceInches: distanceToSubjectInInches,
+    cameraId,
+    lensId,
+    subject,
+  };
+  const loadConfiguration = (configuration: CameraConfigurationSnapshot) => {
+    const selectedCamera = CAMERAS.find((item) => item.id === configuration.cameraId);
+    const selectedLens = lensesForCamera(selectedCamera).find((item) => item.id === configuration.lensId);
+    setCameraId(selectedCamera?.id ?? "");
+    setLensId(selectedLens?.id ?? "");
+    setSensor(configuration.sensor);
+    setCustomSensorWidth(configuration.customSensorWidthMm);
+    setCustomSensorHeight(configuration.customSensorHeightMm);
+    setFocalLengthInMillimeters(configuration.focalLengthMm);
+    setAperture(configuration.aperture);
+    setDistanceToSubjectInInches(configuration.subjectDistanceInches);
+    setSubject(configuration.subject);
+  };
 
   return (
     <>
@@ -1330,6 +1357,11 @@ function App() {
           fieldOfView: "Vertical Field of View",
           differences: "Differences",
         }}
+      />
+      <SavedConfigurationsPanel
+        configuration={savedConfiguration}
+        onLoad={loadConfiguration}
+        sensorName={sensorName}
       />
     </>
   );
