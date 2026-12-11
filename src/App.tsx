@@ -43,6 +43,7 @@ import PhotographyGraphic, { SUBJECTS } from "./PhotographyGraphic";
 import MonitorView from "./MonitorView";
 import ComparisonPanel from "./ComparisonPanel";
 import SavedConfigurationsPanel from "./SavedConfigurationsPanel";
+import EducationalGuide from "./EducationalGuide";
 import type { CameraConfigurationSnapshot } from "./savedConfigurations";
 import {
   SCENES,
@@ -1332,6 +1333,7 @@ function App() {
         </Box>
       </Box>
       </Flex>
+      <EducationalGuide />
       <ComparisonPanel
         system={system}
         sensorName={sensorName}

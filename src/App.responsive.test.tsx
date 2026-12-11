@@ -132,6 +132,11 @@ test("saved configurations persist and support save, load, overwrite, presets, a
     });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "en-US" });
     await page.goto(appUrl, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /Understand the calculations/ }).click();
+    const hyperfocalExample = page.getByText(/10\.83 m/);
+    assert.equal(await hyperfocalExample.isVisible(), false);
+    await page.getByRole("button", { name: "Hyperfocal distance" }).click();
+    assert.equal(await hyperfocalExample.isVisible(), true);
     await page.getByRole("button", { name: /Saved Camera Configurations & Presets/ }).click();
     await page.getByRole("button", { name: "Save current configuration" }).click();
     await page.getByRole("textbox", { name: "Configuration name" }).fill("Test setup");
