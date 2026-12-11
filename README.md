@@ -4,6 +4,20 @@ A web application that allows you to figure out the depth of field of a camera l
 
 Built with React, TypeScript, Vite, and Chakra UI.
 
+## Credits and improvements
+
+Based on [Depth of Field by Jack Herrington](https://github.com/jherr/depth-of-field). Credit for the original application and design belongs to Jack Herrington and the original contributors. The original MIT license and copyright notice are retained in [LICENSE.txt](./LICENSE.txt).
+
+This version is improved and extended by **[Benedict (Luminously-afk)](https://github.com/Luminously-afk)**. Added features and improvements include:
+
+- Independent camera configuration comparison.
+- Saved camera configurations and photography presets with browser storage.
+- Optional educational explanations, formulas, and worked examples.
+- Camera height and vertical tilt controls, with synchronized monitor preview framing.
+- Shared optical calculation utilities, input validation, and regression tests.
+
+Source and contributions for this version: [Luminously-afk/depth-of-field](https://github.com/Luminously-afk/depth-of-field).
+
 ## Features
 
 - Live DoF diagram with a draggable subject

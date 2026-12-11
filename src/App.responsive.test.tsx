@@ -195,6 +195,7 @@ test("saved configurations persist and support save, load, overwrite, presets, a
     const hyperfocalExample = page.getByText(/10\.83 m/);
     assert.equal(await hyperfocalExample.isVisible(), false);
     await page.getByRole("button", { name: "Hyperfocal distance" }).click();
+    await hyperfocalExample.waitFor({ state: "visible" });
     assert.equal(await hyperfocalExample.isVisible(), true);
     await page.getByRole("button", { name: /Saved Camera Configurations & Presets/ }).click();
     await page.getByRole("button", { name: "Save current configuration" }).click();

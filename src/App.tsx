@@ -1414,9 +1414,13 @@ function App() {
       />
       {/* GitHub Footer */}
       <Box pt={2} pb={6} textAlign="center">
+        <Text fontSize="sm" color={mutedText} px={4}>
+          Original project by <Box as="a" href="https://github.com/jherr/depth-of-field" textDecoration="underline">Jack Herrington</Box>.
+          {" "}Improved and extended with additional features by <Box as="a" href="https://github.com/Luminously-afk" textDecoration="underline">Benedict (Luminously-afk)</Box>.
+        </Text>
         <Button
           as="a"
-          href="https://github.com/jherr/depth-of-field"
+          href="https://github.com/Luminously-afk/depth-of-field"
           target="_blank"
           rel="noreferrer"
           size="sm"
