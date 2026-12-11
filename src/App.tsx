@@ -1116,23 +1116,6 @@ function App() {
             ))}
           </Wrap>
         </Box>
-
-        {/* GitHub Footer */}
-        <Box pt={2} pb={6} textAlign="center">
-          <Button
-            as="a"
-            href="https://github.com/jherr/depth-of-field"
-            target="_blank"
-            rel="noreferrer"
-            size="sm"
-            variant="ghost"
-            leftIcon={<Icon as={FiGithub} />}
-            color={mutedText}
-            _hover={{ color: colorMode === "dark" ? "gray.200" : "gray.800" }}
-          >
-            {t.github}
-          </Button>
-        </Box>
       </Box>
       </Box>
       <Box
@@ -1429,6 +1412,22 @@ function App() {
         onLoad={loadConfiguration}
         sensorName={sensorName}
       />
+      {/* GitHub Footer */}
+      <Box pt={2} pb={6} textAlign="center">
+        <Button
+          as="a"
+          href="https://github.com/jherr/depth-of-field"
+          target="_blank"
+          rel="noreferrer"
+          size="sm"
+          variant="ghost"
+          leftIcon={<Icon as={FiGithub} />}
+          color={mutedText}
+          _hover={{ color: colorMode === "dark" ? "gray.200" : "gray.800" }}
+        >
+          {t.github}
+        </Button>
+      </Box>
     </>
   );
 }
