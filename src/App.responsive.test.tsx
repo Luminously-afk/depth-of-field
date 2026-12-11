@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { chromium, type Browser } from "playwright";
 
 const VITE_BIN = fileURLToPath(
   new URL("../node_modules/vite/bin/vite.js", import.meta.url)
@@ -62,9 +62,10 @@ async function startVite(port: number) {
 test("mobile controls and comparison configurations remain usable and independent", async () => {
   const port = await getOpenPort();
   const { server, appUrl } = await startVite(port);
+  let browser: Browser | undefined;
 
   try {
-    const browser = await chromium.launch({
+    browser = await chromium.launch({
       headless: true,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     });
@@ -74,6 +75,36 @@ test("mobile controls and comparison configurations remain usable and independen
     });
 
     await page.goto(appUrl, { waitUntil: "networkidle" });
+
+    const subjectPosition = page.getByTestId("subject-position").first();
+    const initialSubjectTransform = await subjectPosition.getAttribute("transform");
+    const nearReadout = page.getByText("Near Focus", { exact: true }).first().locator("..");
+    const initialNearReadout = await nearReadout.innerText();
+    const cameraHeight = page.getByRole("slider", { name: "Camera height above ground" });
+    const cameraTilt = page.getByRole("slider", { name: "Camera vertical tilt" });
+    await cameraHeight.press("End");
+    assert.equal(await cameraHeight.getAttribute("aria-valuenow"), "96");
+    const levelView = await page.getByTestId("field-of-view").first().getAttribute("d");
+    await cameraTilt.press("End");
+    assert.equal(await cameraTilt.getAttribute("aria-valuenow"), "30");
+    assert.notEqual(await page.getByTestId("field-of-view").first().getAttribute("d"), levelView);
+    assert.match(await page.getByTestId("lens-direction").first().getAttribute("transform") ?? "", /rotate\(-30\)/);
+    await cameraTilt.press("Home");
+    assert.equal(await cameraTilt.getAttribute("aria-valuenow"), "-30");
+    assert.match(await page.getByTestId("lens-direction").first().getAttribute("transform") ?? "", /rotate\(30\)/);
+    await cameraHeight.press("Home");
+    assert.equal(await cameraHeight.getAttribute("aria-valuenow"), "0");
+    const viewBox = (await subjectPosition.evaluate((element) => element.closest("svg")?.getAttribute("viewBox")))?.split(" ").map(Number);
+    assert.ok(viewBox);
+    const cameraTransform = await page.getByTestId("camera-illustration").first().getAttribute("transform");
+    const cameraShift = Number(cameraTransform?.match(/translate\(0 (-?[\d.]+)\)/)?.[1]);
+    assert.ok(viewBox[1] <= cameraShift);
+    assert.ok(viewBox[1] + viewBox[3] >= cameraShift + 70);
+    await page.getByRole("button", { name: "Reset camera position" }).click();
+    assert.equal(await cameraHeight.getAttribute("aria-valuenow"), "57.7");
+    assert.equal(await cameraTilt.getAttribute("aria-valuenow"), "0");
+    assert.equal(await subjectPosition.getAttribute("transform"), initialSubjectTransform);
+    assert.equal(await nearReadout.innerText(), initialNearReadout);
 
     const sensorSelect = page.getByRole("combobox", { name: "Sensor" });
     const width = await sensorSelect.evaluate((select) => ({
@@ -109,13 +140,12 @@ test("mobile controls and comparison configurations remain usable and independen
     assert.equal(await focalA.getAttribute("aria-valuenow"), "50");
     assert.equal(await focalB.getAttribute("aria-valuenow"), "35");
 
-    await browser.close();
-
     assert.ok(
       width.client >= width.scroll,
       `expected sensor select visible width ${width.client}px to fit ${width.scroll}px of content`
     );
   } finally {
+    await browser?.close().catch(() => undefined);
     server.kill();
     await once(server, "exit").catch(() => undefined);
   }
@@ -124,9 +154,10 @@ test("mobile controls and comparison configurations remain usable and independen
 test("saved configurations persist and support save, load, overwrite, presets, and confirmed delete", async () => {
   const port = await getOpenPort();
   const { server, appUrl } = await startVite(port);
+  let browser: Browser | undefined;
 
   try {
-    const browser = await chromium.launch({
+    browser = await chromium.launch({
       headless: true,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     });
@@ -165,8 +196,8 @@ test("saved configurations persist and support save, load, overwrite, presets, a
     assert.equal(await dialog.isVisible(), true);
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     assert.equal(await page.getByText("Test setup", { exact: true }).count(), 0);
-    await browser.close();
   } finally {
+    await browser?.close().catch(() => undefined);
     server.kill();
     await once(server, "exit").catch(() => undefined);
   }

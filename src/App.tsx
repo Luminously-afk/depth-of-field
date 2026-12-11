@@ -156,6 +156,8 @@ function App() {
   const [focalLengthInMillimeters, setFocalLengthInMillimeters] = useState(50);
   const [aperture, setAperture] = useState(1.8);
   const [subject, setSubject] = useState("Human");
+  const [cameraHeightInInches, setCameraHeightInInches] = useState<number | null>(null);
+  const [cameraTiltDegrees, setCameraTiltDegrees] = useState(0);
   const [system, setSystem] = useState<(typeof SYSTEMS)[number]>("Metric");
   const [sensor, setSensor] = useState<SensorPreset | "Custom">("35mm (full frame)");
   const [customSensorWidth, setCustomSensorWidth] = useState(36);
@@ -234,8 +236,12 @@ function App() {
     if (lens) setAperture((a) => Math.max(a, maxApertureAt(lens, f)));
   };
   const subjectName = (k: string) => t.subjects[k] ?? k;
-
   const convertUnits = system === "Imperial" ? toImperial : toMetric;
+  const subjectHeightInInches = SUBJECTS[subject as keyof typeof SUBJECTS].height;
+  const displayedCameraHeightInInches = cameraHeightInInches ?? Math.max(0, subjectHeightInInches - 14.3);
+  const cameraHeightLabel = system === "Metric"
+    ? `${(displayedCameraHeightInInches * 2.54).toFixed(0)} cm`
+    : convertUnits(displayedCameraHeightInInches, 0);
 
   const distanceToSubjectInMM = distanceToSubjectInInches * 25.4;
   const distanceSliderMin = Math.max(
@@ -539,12 +545,68 @@ function App() {
           system={system}
           verticalFieldOfView={verticalFieldOfView}
           textColor={graphicTextColor}
+          cameraHeightInInches={displayedCameraHeightInInches}
+          cameraTiltDegrees={cameraTiltDegrees}
           onChangeDistance={(val) =>
             setDistanceToSubjectInInches(
               clamp(val, distanceSliderMin, farDistanceInInches)
             )
           }
         />
+        <Box mt={3} p={3} border="1px" borderColor={borderColor} rounded="lg">
+          <Flex justify="space-between" align="center" gap={2} mb={2}>
+            <Text fontSize="sm" fontWeight="semibold">Camera viewpoint</Text>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                setCameraHeightInInches(null);
+                setCameraTiltDegrees(0);
+              }}
+              isDisabled={cameraHeightInInches === null && cameraTiltDegrees === 0}
+            >
+              Reset camera position
+            </Button>
+          </Flex>
+          <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
+            <Box>
+              <Flex justify="space-between" mb={1}>
+                <Text fontSize="xs" color={mutedText}>Camera height above ground</Text>
+                <Text fontSize="xs" color={mutedText}>{cameraHeightLabel}</Text>
+              </Flex>
+              <Slider
+                aria-label="Camera height above ground"
+                min={0}
+                max={96}
+                step={1}
+                value={displayedCameraHeightInInches}
+                onChange={setCameraHeightInInches}
+                colorScheme="blue"
+              >
+                <SliderTrack><SliderFilledTrack /></SliderTrack>
+                <SliderThumb />
+              </Slider>
+            </Box>
+            <Box>
+              <Flex justify="space-between" mb={1}>
+                <Text fontSize="xs" color={mutedText}>Camera vertical tilt</Text>
+                <Text fontSize="xs" color={mutedText}>{cameraTiltDegrees > 0 ? "+" : ""}{cameraTiltDegrees}°</Text>
+              </Flex>
+              <Slider
+                aria-label="Camera vertical tilt"
+                min={-30}
+                max={30}
+                step={1}
+                value={cameraTiltDegrees}
+                onChange={setCameraTiltDegrees}
+                colorScheme="blue"
+              >
+                <SliderTrack><SliderFilledTrack /></SliderTrack>
+                <SliderThumb />
+              </Slider>
+            </Box>
+          </SimpleGrid>
+        </Box>
       </Box>
 
       {/* ── DoF Stats Panel ── */}
