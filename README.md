@@ -85,7 +85,7 @@ npm run preview
 | `npm run lint`    | Run ESLint over the `ts`/`tsx` sources      |
 | `npm test`        | Run unit and Playwright browser tests      |
 
-Browser tests need Chromium (`npx playwright install chromium`) or a local Chrome executable specified by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Tests cover optical results, camera projection, independent editor navigation, live preview pixels, exposure controls, responsive sizing, WebGL failure, comparison, and saved configurations.
+Browser tests prefer Playwright's Chromium (`npx playwright install chromium`). If that browser has not been downloaded, `npm test` automatically uses an installed Google Chrome. To choose a specific executable, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. If neither browser is installed, install Chromium with the command above. Browser failures are reported; tests are not skipped. Tests cover optical results, camera projection, independent editor navigation, live preview pixels, exposure controls, responsive sizing, WebGL failure, comparison, and saved configurations.
 
 ## How the values are calculated
 

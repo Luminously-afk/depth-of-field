@@ -4,11 +4,24 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Page, type LaunchOptions } from "playwright";
 
 const VITE_BIN = fileURLToPath(
   new URL("../node_modules/vite/bin/vite.js", import.meta.url)
 );
+
+async function launchTestBrowser(options: LaunchOptions = {}) {
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  if (executablePath) return chromium.launch({ ...options, executablePath });
+  try {
+    return await chromium.launch(options);
+  } catch (error) {
+    // A fresh npm install may not include Playwright's browser download.
+    // Only recover from a missing binary; actual browser launch failures must surface.
+    if (!(error instanceof Error) || !error.message.includes("Executable doesn't exist")) throw error;
+    return chromium.launch({ ...options, channel: "chrome" });
+  }
+}
 
 // Allow tiny GPU rasterization differences, while checking actual rendered pixels.
 async function imageDifference(page: Page, a: Buffer, b: Buffer) {
@@ -79,9 +92,8 @@ test("2D fallback: mobile controls and comparison configurations remain usable a
   let browser: Browser | undefined;
 
   try {
-    browser = await chromium.launch({
+    browser = await launchTestBrowser({
       headless: true,
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
       args: ["--disable-webgl"],
     });
     const page = await browser.newPage({
@@ -200,9 +212,8 @@ test("saved configurations persist and support save, load, overwrite, presets, a
   let browser: Browser | undefined;
 
   try {
-    browser = await chromium.launch({
+    browser = await launchTestBrowser({
       headless: true,
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "en-US" });
     await page.goto(appUrl, { waitUntil: "networkidle" });
@@ -251,7 +262,7 @@ test("monitor enlarges, follows scrolling on demand, and keeps one synchronized 
   const { server, appUrl } = await startVite(await getOpenPort());
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    browser = await launchTestBrowser({
       args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "en-US" });
     const errors: string[] = [];
@@ -321,8 +332,7 @@ test("live 3D views share camera state, preserve optics, and keep editor navigat
   const { server, appUrl } = await startVite(await getOpenPort());
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch({
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    browser = await launchTestBrowser({
       args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "en-US" });
