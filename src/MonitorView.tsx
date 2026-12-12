@@ -5,6 +5,7 @@ import type { ScenePalette } from "./lighting";
 import { defocusCoefficientMm, defocusDiameterMm } from "./optics";
 import { PhotographySceneContext } from "./PhotographySceneContext";
 import SceneViewport from "./SceneViewport";
+import MonitorPreview from "./MonitorPreview";
 
 // Simulated "what the photographer sees on the camera monitor".
 // World units are inches, distances measured from the camera.
@@ -188,6 +189,7 @@ export default function MonitorView({
   </>;
 
   return (
+    <MonitorPreview>
     <Box>
       <Text
         fontSize="xs"
@@ -437,5 +439,6 @@ export default function MonitorView({
         {live ? "Live 3D camera view · illustrative lens blur and exposure. " : ""}{caption}
       </Text>
     </Box>
+    </MonitorPreview>
   );
 }

@@ -247,6 +247,76 @@ test("saved configurations persist and support save, load, overwrite, presets, a
   }
 });
 
+test("monitor enlarges, follows scrolling on demand, and keeps one synchronized POV", async () => {
+  const { server, appUrl } = await startVite(await getOpenPort());
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: "en-US" });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(appUrl, { waitUntil: "networkidle" });
+    const pov = page.getByTestId("scene-pov");
+    const initial = await pov.getAttribute("data-camera");
+    const inlineWidth = (await pov.boundingBox())!.width;
+    const expand = page.getByRole("button", { name: "Enlarge preview", exact: true });
+    await expand.click();
+    const dialog = page.getByRole("dialog", { name: "Camera preview", exact: true });
+    await dialog.waitFor();
+    await dialog.getByTestId("scene-pov").waitFor();
+    assert.ok((await pov.boundingBox())!.width > inlineWidth * 1.5);
+    assert.equal(await pov.count(), 1);
+    await page.waitForFunction(expected => document.querySelector('[data-testid="scene-pov"]')?.getAttribute("data-camera") === expected, initial);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await expand.evaluate(element => element === document.activeElement), true);
+    const follow = page.getByRole("checkbox", { name: "Follow while scrolling", exact: true });
+    await follow.press("Space");
+    await page.getByRole("link", { name: "Benedict (Luminously-afk)" }).scrollIntoViewIfNeeded();
+    const floating = page.getByRole("region", { name: "Floating camera preview", exact: true });
+    await floating.waitFor();
+    assert.equal(await pov.count(), 1);
+    assert.equal(await floating.evaluate(element => getComputedStyle(element).position), "fixed");
+    await page.getByRole("slider", { name: "focal length", exact: true }).press("End");
+    await page.waitForFunction(() => {
+      const camera = document.querySelector('[data-testid="scene-pov"]')?.getAttribute("data-camera");
+      return camera && JSON.parse(camera).fov < 10;
+    });
+    await floating.getByRole("button", { name: "Enlarge preview", exact: true }).click();
+    await dialog.waitFor();
+    assert.equal(await pov.count(), 1);
+    await dialog.getByRole("button", { name: "Close enlarged preview" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await floating.waitFor();
+    await floating.getByRole("button", { name: "Stop following preview" }).click();
+    await floating.waitFor({ state: "hidden" });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.equal(await follow.isChecked(), false);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expand.click();
+    await dialog.waitFor();
+    assert.ok((await dialog.boundingBox())!.width <= 390);
+    await dialog.getByRole("checkbox", { name: "Follow while scrolling", exact: true }).press("Space");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("link", { name: "Benedict (Luminously-afk)" }).scrollIntoViewIfNeeded();
+    await floating.waitFor();
+    const mobileBox = (await floating.boundingBox())!;
+    assert.ok(mobileBox.x >= 0 && mobileBox.x + mobileBox.width <= 390);
+    assert.ok(mobileBox.y >= 0 && mobileBox.y + mobileBox.height <= 844);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await floating.waitFor({ state: "hidden" });
+    assert.equal(await follow.isChecked(), true);
+    assert.equal(await pov.count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close().catch(() => undefined);
+    server.kill();
+    await once(server, "exit").catch(() => undefined);
+  }
+});
+
 test("live 3D views share camera state, preserve optics, and keep editor navigation independent", async () => {
   const { server, appUrl } = await startVite(await getOpenPort());
   let browser: Browser | undefined;

@@ -1157,8 +1157,6 @@ function App() {
         px={{ base: 6, lg: 4 }}
         pt={{ base: 4, lg: 6 }}
         pb={4}
-        position={{ base: "static", lg: "sticky" }}
-        top={0}
         order={{ base: -1, lg: 0 }}
       >
         <MonitorView

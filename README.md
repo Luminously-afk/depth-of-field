@@ -31,6 +31,8 @@ Source and contributions for this version: [Luminously-afk/depth-of-field](https
 
 ## Integrated 3D visualization
 
+Use **Enlarge preview** above the monitor to open a larger camera view. Close it with the close button or Escape. Enable **Follow while scrolling** to keep a compact live preview in the bottom corner after the inline monitor leaves the viewport; it returns inline when you scroll back up. The floating preview can also be enlarged or dismissed. This preference lasts for the current session. All views share the current camera settings, exposure effects, and HUD, including the 2D fallback.
+
 The scene editor and monitor render the **same scene** through separate cameras. The existing height, tilt, subject distance, focal length, aperture, sensor, and subject controls drive the photography camera. Horizontal rotation adds left/right composition. The existing distance control also sets focus distance; moving or rotating the camera does not change the optical readouts. Reset camera position restores height, tilt, and rotation.
 
 Drag empty space to orbit the editor, right-drag to pan, and scroll to zoom. Touch supports orbit and two-finger pan/zoom; arrow keys pan when the editor is focused. Drag the subject to change its distance. **Reset editor view** frames the current setup. Editor navigation never changes the photography camera or its POV.
