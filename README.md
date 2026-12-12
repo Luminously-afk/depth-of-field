@@ -18,6 +18,26 @@ This version is improved and extended by **[Benedict (Luminously-afk)](https://g
 
 Source and contributions for this version: [Luminously-afk/depth-of-field](https://github.com/Luminously-afk/depth-of-field).
 
+## What changed compared with the original
+
+This version builds on the original depth-of-field calculator and its photography-focused design. The following additions and improvements were made by Benedict (Luminously-afk):
+
+| Area | Additions and changes |
+| --- | --- |
+| Scene visualization | Upgraded the main 2D diagram to an interactive Three.js scene with a camera, tripod, subject, viewing frustum, and near/focus/far planes. The 2D view remains available as a fallback. |
+| Camera positioning | Added camera height, vertical tilt, horizontal rotation, and reset controls. Editor orbit, pan, and zoom are independent of the photography camera. |
+| Live camera preview | The monitor now renders the same 3D scene through the photography camera, synchronized with optical settings and camera positioning. |
+| Larger and floating preview | Added an enlarged preview dialog and an optional **Follow while scrolling** window that returns inline when scrolling back up. |
+| Configuration comparison | Added independent A/B configurations, calculated results and differences, swapping, and reset. |
+| Saved configurations | Added named optical configurations in browser storage, with load, edit/overwrite, confirmed deletion, and built-in photography presets. Stored data is versioned and validated. |
+| Photography explanations | Added optional explanations, formulas, variable definitions, and worked examples for the calculator's optical concepts. |
+| Calculation reliability | Extracted shared, typed optical utilities; corrected the focus-limit formulas to match the hyperfocal definition; improved invalid-input handling, infinity handling, and unit-conversion checks. |
+| Testing and usability | Added unit and browser regression tests, responsive control fixes, and automatic use of installed Chrome when Playwright's Chromium is unavailable. Moved the contribution link to the page footer and added attribution. |
+
+The camera/lens database, multilingual interface, earlier monitor preview, and exposure, lighting, video, and filter tools were already present in the inherited application. Credit for those additions belongs to earlier contributors, including **Adis Mustafi** (commit `4579882`); they are retained and integrated with the newer features above.
+
+The original calculator workflows, metric/imperial units, sensor controls, and React/TypeScript/Vite/Chakra UI foundation remain in place. Three.js extends the visualization. No backend or authentication is required.
+
 ## Features
 
 - Interactive 3D DoF scene with a draggable subject and a 2D fallback
